@@ -183,6 +183,13 @@ class FaceDetector:
                 error="Could not load image"
             )
         
+        # Resize oversized images (e.g. high-MP phone photos) to prevent worker timeout/OOM
+        max_dim = 1200
+        h_orig, w_orig = img.shape[:2]
+        if max(h_orig, w_orig) > max_dim:
+            scale = max_dim / float(max(h_orig, w_orig))
+            img = cv2.resize(img, (int(w_orig * scale), int(h_orig * scale)), interpolation=cv2.INTER_AREA)
+        
         # Convert to grayscale
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         

@@ -200,7 +200,7 @@ function initUpload() {
         throw new Error(data.error || 'Detection failed');
       }
 
-      renderResults(data.result, data.image_url);
+      renderResults(data.result, currentPreviewUrl, data.image_data_url);
       showToast(`Detected ${data.result.faces_detected || 0} face(s)`, 'success');
     } catch (err) {
       formError.hidden = false;
@@ -220,14 +220,13 @@ function initUpload() {
   });
 
   downloadBtn?.addEventListener('click', () => {
-    const path = window.currentResults?.result?.processed_image_path;
-    if (!path) {
+    const downloadUrl = window.currentResults?.imageDataUrl;
+    if (!downloadUrl) {
       showToast('No processed image available.', 'warning');
       return;
     }
-    const processedUrl = path.replace(/^.*[\/\\]static/, '/static');
     const link = document.createElement('a');
-    link.href = processedUrl;
+    link.href = downloadUrl;
     link.download = `studentface-${Date.now()}.jpg`;
     document.body.appendChild(link);
     link.click();
@@ -236,7 +235,7 @@ function initUpload() {
   });
 }
 
-function renderResults(result, originalImageUrl) {
+function renderResults(result, originalImageUrl, imageDataUrl) {
   const resultsSection = document.getElementById('results-section');
   const processedImage = document.getElementById('processed-image');
   const grid = document.getElementById('student-results-grid');
@@ -244,13 +243,10 @@ function renderResults(result, originalImageUrl) {
   const summaryTitle = document.getElementById('results-summary-title');
   const summarySub = document.getElementById('results-summary-sub');
 
-  window.currentResults = { result, originalImageUrl };
+  const displayImageUrl = imageDataUrl || originalImageUrl;
+  window.currentResults = { result, originalImageUrl, imageDataUrl: displayImageUrl };
 
-  if (result.processed_image_path) {
-    processedImage.src = result.processed_image_path.replace(/^.*[\/\\]static/, '/static');
-  } else {
-    processedImage.src = originalImageUrl;
-  }
+  processedImage.src = displayImageUrl;
 
   const facesCount = result.faces_detected || 0;
   summaryTitle.textContent = facesCount > 0 ? 'Detection Complete!' : 'No Faces Found';
@@ -304,7 +300,7 @@ function renderResults(result, originalImageUrl) {
   }
 
   resultsSection.hidden = false;
-  downloadBtn.hidden = !result.processed_image_path;
+  downloadBtn.hidden = !displayImageUrl;
 
   const autoScroll = document.getElementById('toggle-autoscroll')?.checked ?? true;
   if (autoScroll) {

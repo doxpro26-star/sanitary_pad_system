@@ -3,6 +3,7 @@ Main routes for the Student Face Detection application.
 """
 import os
 import uuid
+import base64
 from datetime import datetime
 from flask import Blueprint, render_template, request, jsonify, flash, redirect, url_for
 from werkzeug.utils import secure_filename
@@ -52,20 +53,33 @@ def upload_photo():
         
         # Perform face detection and recognition
         result = face_detector.detect_and_recognize(filepath, student_db)
-        
-        # Clean up uploaded file after processing (optional - keep for history)
-        # os.remove(filepath)
-        
+        processed_path = result.processed_image_path
+        image_data_url = None
+
+        if processed_path and os.path.exists(processed_path):
+            mime = 'image/png' if ext == 'png' else 'image/jpeg'
+            with open(processed_path, 'rb') as img_file:
+                encoded = base64.b64encode(img_file.read()).decode('ascii')
+            image_data_url = f"data:{mime};base64,{encoded}"
+            result.processed_image_path = None
+
         return jsonify({
             'success': True,
             'result': result,
-            'image_url': url_for('static', filename=f'uploads/{filename}')
+            'image_data_url': image_data_url
         })
-        
+
     except Exception as e:
         # Log the error (in production, use proper logging)
         print(f"Error processing photo: {str(e)}")
         return jsonify({'success': False, 'error': 'Failed to process photo. Please try again.'}), 500
+    finally:
+        for temp_path in (filepath, locals().get('processed_path')):
+            if temp_path and os.path.exists(temp_path):
+                try:
+                    os.remove(temp_path)
+                except OSError:
+                    pass
 
 @main_bp.route('/api/students', methods=['GET'])
 def get_students():
