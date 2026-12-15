@@ -3,7 +3,7 @@ Student Face Detection Flask Application
 A professional mobile-responsive web app for student identification using Haar cascades.
 """
 import os
-from flask import Flask
+from flask import Flask, jsonify
 
 def create_app(config_name=None):
     """Application factory pattern for Flask."""
@@ -21,6 +21,11 @@ def create_app(config_name=None):
     # Register blueprints
     from app.routes import main_bp
     app.register_blueprint(main_bp)
+    
+    # Health check endpoint for Render
+    @app.route('/health')
+    def health_check():
+        return jsonify({'status': 'healthy', 'service': 'student-face-detection'}), 200
     
     # Register error handlers
     register_error_handlers(app)
