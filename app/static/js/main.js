@@ -269,7 +269,7 @@ function renderResults(result, originalImageUrl, imageDataUrl) {
         confidenceLabel = 'Medium';
       }
 
-      const isRecognized = Boolean(student.student_id) && confidence >= 50;
+      const isRecognized = Boolean(student.student_id);
       const displayName = !isRecognized ? 'Unidentified Student' : (student.name || 'Unknown');
 
       const card = document.createElement('div');

@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 import os
 import pickle
+from PIL import Image, ImageOps
 from typing import Dict, List, Tuple, Optional
 from dataclasses import dataclass
 
@@ -89,6 +90,43 @@ class FaceDetector:
         with open(self.student_info_path, 'wb') as f:
             pickle.dump(self.student_info, f)
     
+    def _load_image_with_exif(self, image_path: str, max_dim: int = 1200) -> Optional[np.ndarray]:
+        """Load image respecting phone EXIF orientation and cap dimensions for low-RAM servers."""
+        try:
+            with Image.open(image_path) as pil_img:
+                pil_img = ImageOps.exif_transpose(pil_img).convert('RGB')
+                img = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
+        except Exception:
+            img = cv2.imread(image_path)
+            if img is None:
+                return None
+
+        h_orig, w_orig = img.shape[:2]
+        if max(h_orig, w_orig) > max_dim:
+            scale = max_dim / float(max(h_orig, w_orig))
+            img = cv2.resize(img, (int(w_orig * scale), int(h_orig * scale)), interpolation=cv2.INTER_AREA)
+        return img
+
+    def _detect_faces_gray(self, gray: np.ndarray):
+        """Detect faces using primary pass and relaxed equalized fallback."""
+        faces = self.face_cascade.detectMultiScale(
+            gray,
+            scaleFactor=1.1,
+            minNeighbors=5,
+            minSize=(50, 50),
+            flags=cv2.CASCADE_SCALE_IMAGE
+        )
+        if len(faces) == 0:
+            eq_gray = cv2.equalizeHist(gray)
+            faces = self.face_cascade.detectMultiScale(
+                eq_gray,
+                scaleFactor=1.05,
+                minNeighbors=3,
+                minSize=(30, 30),
+                flags=cv2.CASCADE_SCALE_IMAGE
+            )
+        return faces
+
     def train_from_student_db(self, student_db) -> bool:
         """
         Train the face recognizer from student database.
@@ -111,17 +149,15 @@ class FaceDetector:
             if not photo_path or not os.path.exists(photo_path):
                 continue
             
-            # Load and preprocess image
-            img = cv2.imread(photo_path)
+            # Load and preprocess image (respecting phone EXIF orientation)
+            img = self._load_image_with_exif(photo_path)
             if img is None:
                 continue
             
             gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
             
             # Detect face in reference photo
-            detected_faces = self.face_cascade.detectMultiScale(
-                gray, scaleFactor=1.1, minNeighbors=5, minSize=(50, 50)
-            )
+            detected_faces = self._detect_faces_gray(gray)
             
             if len(detected_faces) == 0:
                 print(f"No face detected in reference photo for student {student['id']}")
@@ -138,6 +174,9 @@ class FaceDetector:
             face_roi = cv2.equalizeHist(face_roi)
             
             faces.append(face_roi)
+            labels.append(label_id)
+            # Add horizontally flipped sample for better angle/lighting tolerance
+            faces.append(cv2.flip(face_roi, 1))
             labels.append(label_id)
             self.label_map[label_id] = student['id']
             self.student_info[student['id']] = {
@@ -173,8 +212,8 @@ class FaceDetector:
         
         has_trained_model = bool(self.label_map)
         
-        # Load image
-        img = cv2.imread(image_path)
+        # Load image (respecting phone EXIF orientation and capping size)
+        img = self._load_image_with_exif(image_path)
         if img is None:
             return DetectionResult(
                 faces_detected=0,
@@ -183,33 +222,11 @@ class FaceDetector:
                 error="Could not load image"
             )
         
-        # Resize oversized images (e.g. high-MP phone photos) to prevent worker timeout/OOM
-        max_dim = 1200
-        h_orig, w_orig = img.shape[:2]
-        if max(h_orig, w_orig) > max_dim:
-            scale = max_dim / float(max(h_orig, w_orig))
-            img = cv2.resize(img, (int(w_orig * scale), int(h_orig * scale)), interpolation=cv2.INTER_AREA)
-        
         # Convert to grayscale
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         
-        # Detect faces (primary pass, then relaxed equalized fallback)
-        faces = self.face_cascade.detectMultiScale(
-            gray,
-            scaleFactor=1.1,
-            minNeighbors=5,
-            minSize=(50, 50),
-            flags=cv2.CASCADE_SCALE_IMAGE
-        )
-        if len(faces) == 0:
-            eq_gray = cv2.equalizeHist(gray)
-            faces = self.face_cascade.detectMultiScale(
-                eq_gray,
-                scaleFactor=1.05,
-                minNeighbors=3,
-                minSize=(30, 30),
-                flags=cv2.CASCADE_SCALE_IMAGE
-            )
+        # Detect faces
+        faces = self._detect_faces_gray(gray)
         
         recognized_students = []
         unknown_count = 0
@@ -228,8 +245,8 @@ class FaceDetector:
                 label_id, confidence = -1, 100.0
             
             # LBPH confidence: lower is better (0 = perfect match)
-            # Threshold of 50: confidence < 50 is recognized, >= 50 is unidentified
-            confidence_threshold = 50
+            # Threshold of 85 accommodates single-photo phone enrollments across lighting/angles
+            confidence_threshold = 85
             
             if has_trained_model and confidence < confidence_threshold and label_id in self.label_map:
                 student_id = self.label_map[label_id]
