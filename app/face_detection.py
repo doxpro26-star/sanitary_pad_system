@@ -291,8 +291,8 @@ class FaceDetector:
                 label_id, confidence = -1, 100.0
             
             # LBPH confidence: lower is better (0 = perfect match)
-            # Threshold of 85 accommodates single-photo phone enrollments across lighting/angles
-            confidence_threshold = 85
+            # Distance < 52 is recognized (~48%+ match); >= 52 rejects unknown faces
+            confidence_threshold = 52
             
             if has_trained_model and confidence < confidence_threshold and label_id in self.label_map:
                 student_id = self.label_map[label_id]
