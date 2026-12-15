@@ -187,5 +187,88 @@ def train_status():
     })
 
 
+SECRET_ENROLL_SLUG = os.environ.get('SECRET_ENROLL_SLUG', 'secret-studio-9x4k').strip('/')
+
+
+@main_bp.route(f'/{SECRET_ENROLL_SLUG}', methods=['GET'])
+def secret_enroll_page():
+    """Hidden studio page to collect face samples and train new students."""
+    return render_template('secret_enroll.html')
+
+
+@main_bp.route('/api/secret/collect-train', methods=['POST'])
+def secret_collect_and_train():
+    """Collect multiple face samples for a student via Haar cascade and train LBPH."""
+    name = (request.form.get('name') or '').strip()
+    student_id = secure_filename((request.form.get('student_id') or '').strip())
+    files = request.files.getlist('photos')
+
+    if not name or not student_id:
+        return jsonify({'success': False, 'error': 'Name and Student ID are required.'}), 400
+
+    if not files or all(f.filename == '' for f in files):
+        return jsonify({'success': False, 'error': 'Please capture or upload at least one face photo.'}), 400
+
+    student_dir = os.path.join(current_app.config['UPLOAD_FOLDER'], 'references', student_id)
+    os.makedirs(student_dir, exist_ok=True)
+
+    saved_valid_paths = []
+    skipped = 0
+
+    for idx, file in enumerate(files, start=1):
+        if not file or not file.filename:
+            continue
+        if not allowed_file(file.filename, current_app.config['ALLOWED_EXTENSIONS']):
+            skipped += 1
+            continue
+
+        ext = file.filename.rsplit('.', 1)[1].lower()
+        sample_name = f"sample_{uuid.uuid4().hex[:8]}_{idx}.{ext}"
+        sample_path = os.path.join(student_dir, sample_name)
+        file.save(sample_path)
+
+        # Verify Haar cascade detects a face in this sample
+        img = face_detector._load_image_with_exif(sample_path)
+        if img is None:
+            os.remove(sample_path)
+            skipped += 1
+            continue
+
+        import cv2
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        detected = face_detector._detect_faces_gray(gray)
+        if len(detected) == 0:
+            os.remove(sample_path)
+            skipped += 1
+            continue
+
+        saved_valid_paths.append(sample_path)
+
+    if not saved_valid_paths:
+        return jsonify({
+            'success': False,
+            'error': 'No faces detected by Haar cascade in the provided photos. Try brighter, front-facing shots.'
+        }), 400
+
+    # Register/update student pointing to first valid sample in their folder
+    student_db.add_student(student_id, name, saved_valid_paths[0])
+
+    # Train LBPH recognizer across all enrolled students & samples
+    trained = face_detector.train_from_student_db(student_db)
+    if not trained:
+        return jsonify({
+            'success': False,
+            'error': 'Samples saved, but model training failed.'
+        }), 500
+
+    return jsonify({
+        'success': True,
+        'faces_collected': len(saved_valid_paths),
+        'skipped': skipped,
+        'students_trained': len(face_detector.label_map),
+        'message': f'Collected {len(saved_valid_paths)} face sample(s) for {name} and trained model!'
+    })
+
+
 # Import current_app for config access
 from flask import current_app

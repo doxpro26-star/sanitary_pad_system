@@ -186,42 +186,50 @@ class FaceDetector:
             photo_path = student.get('photo_path')
             if not photo_path or not os.path.exists(photo_path):
                 continue
-            
-            # Load and preprocess image (respecting phone EXIF orientation)
-            img = self._load_image_with_exif(photo_path)
-            if img is None:
-                continue
-            
-            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-            
-            # Detect face in reference photo
-            detected_faces = self._detect_faces_gray(gray)
-            
-            if len(detected_faces) == 0:
-                print(f"No face detected in reference photo for student {student['id']}")
-                continue
-            
-            # Use the first (largest) face
-            x, y, w, h = max(detected_faces, key=lambda f: f[2] * f[3])
-            face_roi = gray[y:y+h, x:x+w]
-            
-            # Resize to standard size for training
-            face_roi = cv2.resize(face_roi, (200, 200))
-            
-            # Apply histogram equalization (same as capture_faces.py)
-            face_roi = cv2.equalizeHist(face_roi)
-            
-            faces.append(face_roi)
-            labels.append(label_id)
-            # Add horizontally flipped sample for better angle/lighting tolerance
-            faces.append(cv2.flip(face_roi, 1))
-            labels.append(label_id)
-            self.label_map[label_id] = student['id']
-            self.student_info[student['id']] = {
-                'name': student['name'],
-                'photo_path': photo_path
-            }
-            label_id += 1
+
+            # Support both single reference photo and per-student sample folders
+            photo_dir = os.path.dirname(photo_path)
+            if os.path.basename(photo_dir) == str(student['id']):
+                sample_paths = [
+                    os.path.join(photo_dir, fn)
+                    for fn in sorted(os.listdir(photo_dir))
+                    if fn.lower().endswith(('.png', '.jpg', '.jpeg', '.gif', '.webp'))
+                ]
+            else:
+                sample_paths = [photo_path]
+
+            student_faces_added = 0
+            for sample_path in sample_paths:
+                img = self._load_image_with_exif(sample_path)
+                if img is None:
+                    continue
+
+                gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+                detected_faces = self._detect_faces_gray(gray)
+
+                if len(detected_faces) == 0:
+                    print(f"No face detected in sample {sample_path} for student {student['id']}")
+                    continue
+
+                # Use the largest face in the sample
+                x, y, w, h = max(detected_faces, key=lambda f: f[2] * f[3])
+                face_roi = gray[y:y+h, x:x+w]
+                face_roi = cv2.resize(face_roi, (200, 200))
+                face_roi = cv2.equalizeHist(face_roi)
+
+                faces.append(face_roi)
+                labels.append(label_id)
+                faces.append(cv2.flip(face_roi, 1))
+                labels.append(label_id)
+                student_faces_added += 1
+
+            if student_faces_added > 0:
+                self.label_map[label_id] = student['id']
+                self.student_info[student['id']] = {
+                    'name': student['name'],
+                    'photo_path': photo_path
+                }
+                label_id += 1
         
         if len(faces) == 0:
             print("No valid training faces found")
