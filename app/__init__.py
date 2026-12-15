@@ -35,21 +35,29 @@ def create_app(config_name=None):
 def register_error_handlers(app):
     """Register error handlers for the application."""
     from flask import render_template, request
-    
+
+    def _wants_json():
+        return (
+            request.is_json
+            or request.path.startswith('/api/')
+            or request.path == '/upload'
+            or 'application/json' in (request.headers.get('Accept') or '')
+        )
+
     @app.errorhandler(404)
     def not_found_error(error):
-        if request.is_json:
-            return {'error': 'Resource not found'}, 404
+        if _wants_json():
+            return jsonify({'success': False, 'error': 'Resource not found'}), 404
         return render_template('errors/404.html'), 404
     
     @app.errorhandler(500)
     def internal_error(error):
-        if request.is_json:
-            return {'error': 'Internal server error'}, 500
+        if _wants_json():
+            return jsonify({'success': False, 'error': 'Internal server error'}), 500
         return render_template('errors/500.html'), 500
     
     @app.errorhandler(413)
     def file_too_large(error):
-        if request.is_json:
-            return {'error': 'File too large. Maximum size is 16MB.'}, 413
+        if _wants_json():
+            return jsonify({'success': False, 'error': 'File too large. Maximum size is 16MB.'}), 413
         return render_template('errors/413.html'), 413

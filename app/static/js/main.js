@@ -185,12 +185,16 @@ function initUpload() {
       const formData = new FormData();
       formData.append('photo', currentFile);
 
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
       const response = await fetch('/upload', {
         method: 'POST',
         body: formData,
-        signal: AbortSignal.timeout(30000),
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
       });
-      const data = await response.json();
+      clearTimeout(timeoutId);
+      const data = await parseJsonResponse(response);
 
       if (!response.ok || !data.success) {
         throw new Error(data.error || 'Detection failed');
@@ -355,8 +359,9 @@ function initStudentDirectory() {
       const response = await fetch('/api/students', {
         method: 'POST',
         body: formData,
+        headers: { Accept: 'application/json' },
       });
-      const data = await response.json();
+      const data = await parseJsonResponse(response);
 
       if (!response.ok || !data.success) {
         throw new Error(data.error || 'Failed to add student');
@@ -452,8 +457,9 @@ async function deleteStudent(studentId, studentName) {
   try {
     const response = await fetch(`/api/students/${encodeURIComponent(studentId)}`, {
       method: 'DELETE',
+      headers: { Accept: 'application/json' },
     });
-    const data = await response.json();
+    const data = await parseJsonResponse(response);
     if (!response.ok || !data.success) {
       throw new Error(data.error || 'Failed to remove student');
     }
@@ -480,8 +486,11 @@ function initTracker() {
     if (btnLoading) btnLoading.hidden = false;
 
     try {
-      const response = await fetch('/api/train', { method: 'POST' });
-      const data = await response.json();
+      const response = await fetch('/api/train', {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await parseJsonResponse(response);
       if (!response.ok || !data.success) {
         throw new Error(data.error || 'Training failed');
       }
@@ -561,6 +570,21 @@ async function refreshTrainStatus() {
 // ============================================================
 // Utilities
 // ============================================================
+
+async function parseJsonResponse(response) {
+  const raw = await response.text();
+  if (!raw) {
+    return { success: false, error: `Empty response (HTTP ${response.status})` };
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {
+      success: false,
+      error: `Server returned an unexpected response (HTTP ${response.status}). Please try again.`,
+    };
+  }
+}
 
 function showToast(message, type = 'info', duration = 3800) {
   const container = document.getElementById('toast-container');
