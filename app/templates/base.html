@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Student Face Detection System - Upload photos to identify students using Haar cascade face recognition">
+    <meta name="theme-color" content="#2563eb">
+    
+    <title>{% block title %}Student Face Detection{% endblock %}</title>
+    
+    <!-- Preconnect for performance -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    
+    <!-- CSS -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/main.css') }}">
+    
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    <!-- Skip link for accessibility -->
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+    
+    <!-- Header -->
+    <header class="site-header" role="banner">
+        <div class="container">
+            <div class="header-content">
+                <div class="header-brand">
+                    <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+                        <circle cx="12" cy="7" r="4"/>
+                    </svg>
+                    <span class="brand-text">StudentFace</span>
+                </div>
+                
+                <nav class="header-nav" aria-label="Main navigation">
+                    <ul class="nav-list">
+                        <li><a href="{{ url_for('main.index') }}" class="nav-link" aria-current="page">Detect</a></li>
+                        <li><a href="#students-section" class="nav-link">Students</a></li>
+                        <li><a href="#about-section" class="nav-link">About</a></li>
+                    </ul>
+                </nav>
+                
+                <button class="mobile-menu-btn" aria-expanded="false" aria-controls="mobile-menu" aria-label="Toggle menu">
+                    <span class="hamburger" aria-hidden="true"></span>
+                </button>
+            </div>
+            
+            <!-- Mobile menu -->
+            <nav id="mobile-menu" class="mobile-menu" aria-label="Mobile navigation" hidden>
+                <ul class="mobile-nav-list">
+                    <li><a href="{{ url_for('main.index') }}" class="mobile-nav-link">Detect Faces</a></li>
+                    <li><a href="#students-section" class="mobile-nav-link">Manage Students</a></li>
+                    <li><a href="#about-section" class="mobile-nav-link">About</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+    
+    <!-- Main content -->
+    <main id="main-content" class="main-content" role="main">
+        {% block content %}{% endblock %}
+    </main>
+    
+    <!-- Footer -->
+    <footer class="site-footer" role="contentinfo">
+        <div class="container">
+            <div class="footer-content">
+                <p class="footer-text">&copy; 2025 StudentFace. Built with Flask &amp; OpenCV.</p>
+                <p class="footer-note">Haar Cascade Face Detection for Educational Purposes</p>
+            </div>
+        </div>
+    </footer>
+    
+    <!-- Toast container for notifications -->
+    <div id="toast-container" class="toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
+    
+    <!-- JavaScript -->
+    <script src="{{ url_for('static', filename='js/main.js') }}" defer></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

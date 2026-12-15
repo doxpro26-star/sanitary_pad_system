@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}Server Error - StudentFace{% endblock %}
+
+{% block content %}
+<section class="error-page" aria-labelledby="error-title">
+    <div class="container">
+        <div class="error-content">
+            <div class="error-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <circle cx="12" cy="12" r="10"/>
+                    <line x1="15" y1="9" x2="9" y2="15"/>
+                    <line x1="9" y1="9" x2="15" y2="15"/>
+                </svg>
+            </div>
+            <h1 id="error-title" class="error-title">500 - Server Error</h1>
+            <p class="error-message">Something went wrong on our end. Please try again in a moment.</p>
+            <a href="{{ url_for('main.index') }}" class="btn btn-primary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <polyline points="1 4 1 10 7 10"/>
+                    <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+                </svg>
+                Try Again
+            </a>
+        </div>
+    </div>
+</section>
+{% endblock %}

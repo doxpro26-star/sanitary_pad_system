@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block title %}File Too Large - StudentFace{% endblock %}
+
+{% block content %}
+<section class="error-page" aria-labelledby="error-title">
+    <div class="container">
+        <div class="error-content">
+            <div class="error-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>
+                    <polyline points="13 2 13 9 20 9"/>
+                    <line x1="12" y1="2" x2="12" y2="18"/>
+                    <line x1="16" y1="6" x2="16" y2="18"/>
+                </svg>
+            </div>
+            <h1 id="error-title" class="error-title">413 - File Too Large</h1>
+            <p class="error-message">The uploaded file exceeds the maximum size limit of 16MB.</p>
+            <a href="{{ url_for('main.index') }}" class="btn btn-primary">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <polyline points="1 4 1 10 7 10"/>
+                    <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+                </svg>
+                Choose Smaller File
+            </a>
+        </div>
+    </div>
+</section>
+{% endblock %}

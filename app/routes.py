@@ -1,0 +1,177 @@
+"""
+Main routes for the Student Face Detection application.
+"""
+import os
+import uuid
+from datetime import datetime
+from flask import Blueprint, render_template, request, jsonify, flash, redirect, url_for
+from werkzeug.utils import secure_filename
+
+from app.face_detection import FaceDetector
+from app.student_db import StudentDatabase
+
+main_bp = Blueprint('main', __name__)
+
+# Initialize components
+face_detector = FaceDetector()
+student_db = StudentDatabase()
+
+def allowed_file(filename, allowed_extensions):
+    """Check if file extension is allowed."""
+    return '.' in filename and \
+           filename.rsplit('.', 1)[1].lower() in allowed_extensions
+
+@main_bp.route('/')
+def index():
+    """Render the main page with photo upload interface."""
+    students = student_db.get_all_students()
+    return render_template('index.html', students=students)
+
+@main_bp.route('/upload', methods=['POST'])
+def upload_photo():
+    """Handle photo upload and face detection."""
+    if 'photo' not in request.files:
+        return jsonify({'success': False, 'error': 'No photo uploaded'}), 400
+    
+    file = request.files['photo']
+    
+    if file.filename == '':
+        return jsonify({'success': False, 'error': 'No file selected'}), 400
+    
+    if not allowed_file(file.filename, current_app.config['ALLOWED_EXTENSIONS']):
+        return jsonify({'success': False, 'error': 'Invalid file type. Allowed: PNG, JPG, JPEG, GIF, WebP'}), 400
+    
+    try:
+        # Generate unique filename
+        ext = file.filename.rsplit('.', 1)[1].lower()
+        filename = f"{uuid.uuid4().hex}.{ext}"
+        filepath = os.path.join(current_app.config['UPLOAD_FOLDER'], filename)
+        
+        # Save the uploaded file
+        file.save(filepath)
+        
+        # Perform face detection and recognition
+        result = face_detector.detect_and_recognize(filepath, student_db)
+        
+        # Clean up uploaded file after processing (optional - keep for history)
+        # os.remove(filepath)
+        
+        return jsonify({
+            'success': True,
+            'result': result,
+            'image_url': url_for('static', filename=f'uploads/{filename}')
+        })
+        
+    except Exception as e:
+        # Log the error (in production, use proper logging)
+        print(f"Error processing photo: {str(e)}")
+        return jsonify({'success': False, 'error': 'Failed to process photo. Please try again.'}), 500
+
+@main_bp.route('/api/students', methods=['GET'])
+def get_students():
+    """API endpoint to get all students."""
+    students = student_db.get_all_students()
+    return jsonify({'students': students})
+
+@main_bp.route('/api/students', methods=['POST'])
+def add_student():
+    """API endpoint to add a new student with reference photo."""
+    if 'name' not in request.form or 'student_id' not in request.form:
+        return jsonify({'success': False, 'error': 'Missing required fields: name, student_id'}), 400
+    
+    if 'reference_photo' not in request.files:
+        return jsonify({'success': False, 'error': 'Reference photo required'}), 400
+    
+    file = request.files['reference_photo']
+    
+    if not allowed_file(file.filename, current_app.config['ALLOWED_EXTENSIONS']):
+        return jsonify({'success': False, 'error': 'Invalid file type'}), 400
+    
+    try:
+        name = request.form['name'].strip()
+        student_id = request.form['student_id'].strip()
+        
+        if not name or not student_id:
+            return jsonify({'success': False, 'error': 'Name and student ID cannot be empty'}), 400
+        
+        # Save reference photo
+        ext = file.filename.rsplit('.', 1)[1].lower()
+        filename = f"student_{student_id}.{ext}"
+        filepath = os.path.join(current_app.config['UPLOAD_FOLDER'], 'references', filename)
+        os.makedirs(os.path.dirname(filepath), exist_ok=True)
+        file.save(filepath)
+        
+        # Add student to database
+        student_db.add_student(student_id, name, filepath)
+        
+        return jsonify({
+            'success': True,
+            'student': {
+                'id': student_id,
+                'name': name,
+                'photo_url': url_for('static', filename=f'uploads/references/{filename}')
+            }
+        })
+        
+    except Exception as e:
+        print(f"Error adding student: {str(e)}")
+        return jsonify({'success': False, 'error': 'Failed to add student'}), 500
+
+@main_bp.route('/api/students/<student_id>', methods=['DELETE'])
+def delete_student(student_id):
+    """API endpoint to delete a student."""
+    try:
+        student_db.delete_student(student_id)
+        return jsonify({'success': True})
+    except Exception as e:
+        print(f"Error deleting student: {str(e)}")
+        return jsonify({'success': False, 'error': 'Failed to delete student'}), 500
+
+
+@main_bp.route('/api/train', methods=['POST'])
+def train_model():
+    """API endpoint to manually train/re-train the face recognition model."""
+    try:
+        # Force retrain from student database
+        success = face_detector.train_from_student_db(student_db)
+        
+        if success:
+            student_count = len(face_detector.label_map)
+            face_count = sum(1 for _ in face_detector.label_map)
+            return jsonify({
+                'success': True,
+                'message': f'Model trained successfully with {student_count} students',
+                'students_trained': student_count,
+                'faces_trained': face_count
+            })
+        else:
+            return jsonify({
+                'success': False,
+                'error': 'Training failed. No valid faces found in student photos.',
+                'students_trained': 0
+            }), 400
+            
+    except Exception as e:
+        print(f"Error training model: {str(e)}")
+        return jsonify({'success': False, 'error': f'Training failed: {str(e)}'}), 500
+
+
+@main_bp.route('/api/train/status', methods=['GET'])
+def train_status():
+    """API endpoint to get current training status."""
+    student_count = len(face_detector.label_map)
+    students = student_db.get_all_students()
+    
+    return jsonify({
+        'model_trained': student_count > 0,
+        'students_in_model': student_count,
+        'total_students': len(students),
+        'students': [
+            {'id': s['id'], 'name': s['name'], 'has_photo': bool(s.get('photo_path'))}
+            for s in students
+        ]
+    })
+
+
+# Import current_app for config access
+from flask import current_app
