@@ -291,8 +291,8 @@ class FaceDetector:
                 label_id, confidence = -1, 100.0
             
             # LBPH confidence: lower is better (0 = perfect match)
-            # Distance < 52 is recognized (~48%+ match); >= 52 rejects unknown faces
-            confidence_threshold = 52
+            # Default 65 balances phone lighting/angle variance vs rejecting unknown faces
+            confidence_threshold = int(os.environ.get('LBPH_CONFIDENCE_THRESHOLD', 65))
             
             if has_trained_model and confidence < confidence_threshold and label_id in self.label_map:
                 student_id = self.label_map[label_id]
