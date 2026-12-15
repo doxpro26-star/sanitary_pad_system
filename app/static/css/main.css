@@ -4,27 +4,27 @@
    ============================================================ */
 
 :root {
-  --bg-backdrop: linear-gradient(145deg, #efe6ff 0%, #e5d4ff 45%, #f3e8ff 100%);
-  --bg-shell: #faf7ff;
+  --bg-backdrop: linear-gradient(145deg, #ffe6f3 0%, #ffd1ea 45%, #fff0f8 100%);
+  --bg-shell: #fff9fc;
   --surface: #ffffff;
-  --surface-soft: #f5effe;
-  --surface-pastel: linear-gradient(135deg, #f3e8ff 0%, #fce7f3 100%);
+  --surface-soft: #fff0f7;
+  --surface-pastel: linear-gradient(135deg, #ffe4f2 0%, #ffd6eb 100%);
 
-  --purple-50: #f5f3ff;
-  --purple-100: #ede9fe;
-  --purple-200: #ddd6fe;
-  --purple-400: #a855f7;
-  --purple-500: #8b5cf6;
-  --purple-600: #7c3aed;
-  --purple-700: #6d28d9;
-  --purple-800: #4c1d95;
+  --purple-50: #fff0f7;
+  --purple-100: #ffe0f0;
+  --purple-200: #ffb8df;
+  --purple-400: #ff4da6;
+  --purple-500: #ff2e9b;
+  --purple-600: #ff1493;
+  --purple-700: #d90b7a;
+  --purple-800: #9d0657;
 
-  --gradient-primary: linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%);
-  --gradient-hero: linear-gradient(135deg, #7c3aed 0%, #5b21b6 100%);
+  --gradient-primary: linear-gradient(135deg, #ff4da6 0%, #ff1493 100%);
+  --gradient-hero: linear-gradient(135deg, #ff1493 0%, #c70a6e 100%);
 
-  --text-main: #1f1235;
-  --text-muted: #6e6284;
-  --text-light: #9a8eb0;
+  --text-main: #2b0a1e;
+  --text-muted: #7a4e67;
+  --text-light: #a37a91;
 
   --success: #10b981;
   --success-bg: #dcfce7;
@@ -38,9 +38,9 @@
   --radius-lg: 24px;
   --radius-pill: 999px;
 
-  --shadow-shell: 0 24px 60px rgba(91, 33, 182, 0.16);
-  --shadow-card: 0 8px 24px rgba(124, 58, 237, 0.07);
-  --shadow-btn: 0 8px 20px rgba(124, 58, 237, 0.28);
+  --shadow-shell: 0 24px 60px rgba(255, 20, 147, 0.16);
+  --shadow-card: 0 8px 24px rgba(255, 20, 147, 0.08);
+  --shadow-btn: 0 8px 20px rgba(255, 20, 147, 0.3);
 
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
@@ -138,7 +138,7 @@ body {
   color: #fff;
   display: grid;
   place-items: center;
-  box-shadow: 0 6px 14px rgba(124, 58, 237, 0.25);
+  box-shadow: 0 6px 14px rgba(255, 20, 147, 0.25);
 }
 
 .brand-emblem svg {
@@ -265,7 +265,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  box-shadow: 0 14px 30px rgba(91, 33, 182, 0.28);
+  box-shadow: 0 14px 30px rgba(255, 20, 147, 0.28);
   position: relative;
   overflow: hidden;
 }
@@ -356,7 +356,7 @@ body {
 
 .quick-card {
   background: var(--surface);
-  border: 1px solid rgba(139, 92, 246, 0.08);
+  border: 1px solid rgba(255, 20, 147, 0.08);
   border-radius: var(--radius-md);
   padding: 16px 12px;
   display: flex;
@@ -406,7 +406,7 @@ body {
   border-radius: var(--radius-lg);
   padding: 18px;
   box-shadow: var(--shadow-card);
-  border: 1px solid rgba(139, 92, 246, 0.08);
+  border: 1px solid rgba(255, 20, 147, 0.08);
 }
 
 .card-header-row {
@@ -539,7 +539,7 @@ body {
   object-fit: contain;
   border-radius: 14px;
   display: block;
-  background: #f5effe;
+  background: #fff0f7;
 }
 
 .form-error {
@@ -631,7 +631,7 @@ body {
   font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+  box-shadow: 0 4px 12px rgba(255, 20, 147, 0.25);
 }
 
 .spinner {
@@ -867,7 +867,7 @@ body {
   align-items: center;
   text-align: center;
   gap: 8px;
-  border: 1px solid rgba(139, 92, 246, 0.08);
+  border: 1px solid rgba(255, 20, 147, 0.08);
 }
 
 .student-avatar {
