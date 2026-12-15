@@ -30,9 +30,9 @@ app/static/uploads/*
 !app/static/uploads/.gitkeep
 !app/static/uploads/references/.gitkeep
 
-# Trained models
-app/models/face_recognizer.yml
-app/models/labels.pkl
+# Trained models (commented out to allow model files for Render deployment)
+# app/models/face_recognizer.yml
+# app/models/labels.pkl
 
 # Database
 app/models/students.json

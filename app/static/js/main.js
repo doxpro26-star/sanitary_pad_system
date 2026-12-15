@@ -1,394 +1,584 @@
-// Student Face Detection - Simple, Bulletproof JavaScript
+// StudentFace — Frontend Controller
 
 let currentFile = null;
 let currentPreviewUrl = null;
+let allStudents = [];
+let activeFilter = 'all';
 
-// ========================================
-// File Upload Handling
-// ========================================
+const RING_CIRCUMFERENCE = 2 * Math.PI * 64; // 402.12
 
-const dropZone = document.getElementById('drop-zone');
-const photoInput = document.getElementById('photo-input');
-const previewCard = document.getElementById('file-preview-card');
-const previewImage = document.getElementById('preview-image');
-const previewFilename = document.getElementById('preview-filename');
-const removeFileBtn = document.getElementById('remove-file-btn');
-const submitBtn = document.getElementById('submit-btn');
-const btnText = submitBtn?.querySelector('.btn-text');
-const btnLoading = submitBtn?.querySelector('.btn-loading');
-const dropZoneContent = document.getElementById('drop-zone-content');
-const formError = document.getElementById('form-error');
+// ============================================================
+// Initialization
+// ============================================================
 
-// Click drop zone to open file dialog
-dropZone.addEventListener('click', (e) => {
-  if (e.target === dropZone || e.target.closest('.drop-zone-content')) {
-    photoInput.click();
-  }
+document.addEventListener('DOMContentLoaded', () => {
+  initNavigation();
+  initUpload();
+  initStudentDirectory();
+  initTracker();
+  refreshStudents();
+  refreshTrainStatus();
 });
 
-// Keyboard activation
-dropZone.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' || e.key === ' ') {
-    e.preventDefault();
-    photoInput.click();
-  }
-});
+// ============================================================
+// Tab Navigation
+// ============================================================
 
-// File selected
-photoInput.addEventListener('change', (e) => {
-  const file = e.target.files[0];
-  if (!file) return;
-  
-  // Validate type
-  const validTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
-  if (!validTypes.includes(file.type)) {
-    showToast('Invalid file type. Use PNG, JPG, GIF, or WebP.', 'error');
-    return;
-  }
-  
-  // Validate size (16MB)
-  if (file.size > 16 * 1024 * 1024) {
-    showToast('File too large. Maximum 16MB.', 'error');
-    return;
-  }
-  
-  // Store file
-  currentFile = file;
-  currentPreviewUrl = URL.createObjectURL(file);
-  
-  // Show preview
-  previewImage.src = currentPreviewUrl;
-  previewImage.alt = 'Preview of ' + file.name;
-  previewFilename.textContent = file.name;
-  
-  // Show preview card, hide drop zone content
-  dropZoneContent.hidden = true;
-  previewCard.hidden = false;
-  dropZone.classList.add('has-file');
-  
-  // Enable submit button
-  submitBtn.disabled = false;
-});
+function switchTab(tabName) {
+  document.querySelectorAll('.tab-panel').forEach((panel) => {
+    const isTarget = panel.dataset.tab === tabName;
+    panel.hidden = !isTarget;
+    panel.classList.toggle('active', isTarget);
+  });
 
-// Remove file
-removeFileBtn.addEventListener('click', (e) => {
-  e.stopPropagation();
-  currentFile = null;
-  currentPreviewUrl = null;
-  if (currentPreviewUrl) URL.revokeObjectURL(currentPreviewUrl);
-  photoInput.value = '';
-  
-  dropZoneContent.hidden = false;
-  previewCard.hidden = true;
-  dropZone.classList.remove('has-file');
-  submitBtn.disabled = true;
-});
-
-// Drag and drop
-dropZone.addEventListener('dragover', (e) => {
-  e.preventDefault();
-  dropZone.classList.add('drag-over');
-});
-
-dropZone.addEventListener('dragleave', (e) => {
-  e.preventDefault();
-  if (!dropZone.contains(e.relatedTarget)) {
-    dropZone.classList.remove('drag-over');
-  }
-});
-
-dropZone.addEventListener('drop', (e) => {
-  e.preventDefault();
-  dropZone.classList.remove('drag-over');
-  const file = e.dataTransfer.files[0];
-  if (file) {
-    // Trigger the same logic as file input change
-    const event = new Event('change', { bubbles: true });
-    photoInput.files = e.dataTransfer.files;
-    photoInput.dispatchEvent(event);
-  }
-});
-
-// ========================================
-// Upload Form Submission
-// ========================================
-
-const uploadForm = document.getElementById('upload-form');
-uploadForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  
-  if (!currentFile) {
-    showToast('Please select a photo first.', 'warning');
-    return;
-  }
-  
-  // Show loading state
-  submitBtn.disabled = true;
-  formError.hidden = true;
-  if (btnText) btnText.style.display = 'none';
-  if (btnLoading) btnLoading.style.display = 'flex';
-  
-  try {
-    const formData = new FormData();
-    formData.append('photo', currentFile);
-    
-    const response = await fetch('/upload', {
-      method: 'POST',
-      body: formData,
-      signal: AbortSignal.timeout(30000)
-    });
-    
-    const data = await response.json();
-    
-    if (!response.ok) {
-      throw new Error(data.error || 'Upload failed');
-    }
-    
-    if (!data.success) {
-      throw new Error(data.error || 'Detection failed');
-    }
-    
-    // Success - show results
-    showResults(data.result, data.image_url);
-    showToast('Detected ' + data.result.faces_detected + ' face(s)', 'success');
-    
-  } catch (error) {
-    console.error('Upload error:', error);
-    formError.hidden = false;
-    formError.textContent = error.message;
-    showToast(error.message, 'error');
-  } finally {
-    // Always reset button
-    submitBtn.disabled = false;
-    if (btnText) btnText.style.display = 'flex';
-    if (btnLoading) btnLoading.style.display = 'none';
-  }
-});
-
-// ========================================
-// Show Detection Results
-// ========================================
-
-function showResults(result, originalImageUrl) {
-  const resultsSection = document.getElementById('results-section');
-  const originalImage = document.getElementById('original-image');
-  const processedImage = document.getElementById('processed-image');
-  const studentResultsGrid = document.getElementById('student-results-grid');
-  const downloadBtn = document.getElementById('download-btn');
-  
-  // Store for download
-  window.currentResults = { result, originalImageUrl };
-  
-  // Show images
-  if (originalImage) {
-    originalImage.src = originalImageUrl;
-    originalImage.alt = 'Uploaded photo';
-  }
-  
-  if (processedImage) {
-    if (result.processed_image_path) {
-      const processedUrl = result.processed_image_path.replace(/^.*[\/\\]static/, '/static');
-      processedImage.src = processedUrl;
+  document.querySelectorAll('.bottom-nav .nav-tab').forEach((btn) => {
+    const isTarget = btn.dataset.nav === tabName;
+    btn.classList.toggle('active', isTarget);
+    if (isTarget) {
+      btn.setAttribute('aria-current', 'page');
     } else {
-      processedImage.src = originalImageUrl;
+      btn.removeAttribute('aria-current');
     }
-    processedImage.alt = 'Photo with detected faces highlighted';
+  });
+
+  if (tabName === 'students') {
+    refreshStudents();
+  } else if (tabName === 'tracker') {
+    refreshTrainStatus();
   }
-  
-  // Build student cards
-  studentResultsGrid.innerHTML = '';
-  
+}
+
+function initNavigation() {
+  document.querySelectorAll('[data-nav]').forEach((el) => {
+    el.addEventListener('click', () => {
+      switchTab(el.dataset.nav);
+    });
+  });
+
+  const focusUpload = () => {
+    switchTab('home');
+    const uploadCard = document.getElementById('upload-card');
+    uploadCard?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  document.getElementById('hero-scan-btn')?.addEventListener('click', focusUpload);
+  document.querySelector('[data-action="focus-upload"]')?.addEventListener('click', focusUpload);
+
+  document.getElementById('status-bell-btn')?.addEventListener('click', () => {
+    switchTab('tracker');
+  });
+}
+
+// ============================================================
+// Photo Upload & Face Detection (POST /upload)
+// ============================================================
+
+function initUpload() {
+  const dropZone = document.getElementById('drop-zone');
+  const photoInput = document.getElementById('photo-input');
+  const dropZoneContent = document.getElementById('drop-zone-content');
+  const previewCard = document.getElementById('file-preview-card');
+  const previewImage = document.getElementById('preview-image');
+  const previewFilename = document.getElementById('preview-filename');
+  const removeFileBtn = document.getElementById('remove-file-btn');
+  const submitBtn = document.getElementById('submit-btn');
+  const uploadForm = document.getElementById('upload-form');
+  const formError = document.getElementById('form-error');
+  const newUploadBtn = document.getElementById('new-upload-btn');
+  const downloadBtn = document.getElementById('download-btn');
+
+  const btnText = submitBtn?.querySelector('.btn-text');
+  const btnLoading = submitBtn?.querySelector('.btn-loading');
+
+  function setSelectedFile(file) {
+    if (!file) return;
+    const validTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+    if (!validTypes.includes(file.type)) {
+      showToast('Invalid file type. Use PNG, JPG, GIF, or WebP.', 'error');
+      return;
+    }
+    if (file.size > 16 * 1024 * 1024) {
+      showToast('File too large. Maximum 16MB.', 'error');
+      return;
+    }
+
+    if (currentPreviewUrl) URL.revokeObjectURL(currentPreviewUrl);
+    currentFile = file;
+    currentPreviewUrl = URL.createObjectURL(file);
+
+    previewImage.src = currentPreviewUrl;
+    previewImage.alt = 'Preview of ' + file.name;
+    previewFilename.textContent = file.name;
+
+    dropZoneContent.hidden = true;
+    previewCard.hidden = false;
+    dropZone.classList.add('has-file');
+    submitBtn.disabled = false;
+    formError.hidden = true;
+  }
+
+  function clearSelectedFile() {
+    if (currentPreviewUrl) URL.revokeObjectURL(currentPreviewUrl);
+    currentFile = null;
+    currentPreviewUrl = null;
+    photoInput.value = '';
+
+    dropZoneContent.hidden = false;
+    previewCard.hidden = true;
+    dropZone.classList.remove('has-file');
+    submitBtn.disabled = true;
+  }
+
+  dropZone.addEventListener('click', (e) => {
+    if (e.target.closest('#remove-file-btn') || e.target.closest('label.browse-link')) return;
+    photoInput.click();
+  });
+
+  dropZone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      photoInput.click();
+    }
+  });
+
+  photoInput.addEventListener('change', (e) => {
+    setSelectedFile(e.target.files[0]);
+  });
+
+  removeFileBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    clearSelectedFile();
+  });
+
+  dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('drag-over');
+  });
+
+  dropZone.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    if (!dropZone.contains(e.relatedTarget)) {
+      dropZone.classList.remove('drag-over');
+    }
+  });
+
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    const file = e.dataTransfer.files[0];
+    if (file) setSelectedFile(file);
+  });
+
+  uploadForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!currentFile) {
+      showToast('Please select a photo first.', 'warning');
+      return;
+    }
+
+    submitBtn.disabled = true;
+    formError.hidden = true;
+    if (btnText) btnText.hidden = true;
+    if (btnLoading) btnLoading.hidden = false;
+
+    try {
+      const formData = new FormData();
+      formData.append('photo', currentFile);
+
+      const response = await fetch('/upload', {
+        method: 'POST',
+        body: formData,
+        signal: AbortSignal.timeout(30000),
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || 'Detection failed');
+      }
+
+      renderResults(data.result, data.image_url);
+      showToast(`Detected ${data.result.faces_detected || 0} face(s)`, 'success');
+    } catch (err) {
+      formError.hidden = false;
+      formError.textContent = err.message;
+      showToast(err.message, 'error');
+    } finally {
+      submitBtn.disabled = !currentFile;
+      if (btnText) btnText.hidden = false;
+      if (btnLoading) btnLoading.hidden = true;
+    }
+  });
+
+  newUploadBtn?.addEventListener('click', () => {
+    document.getElementById('results-section').hidden = true;
+    clearSelectedFile();
+    document.getElementById('upload-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+
+  downloadBtn?.addEventListener('click', () => {
+    const path = window.currentResults?.result?.processed_image_path;
+    if (!path) {
+      showToast('No processed image available.', 'warning');
+      return;
+    }
+    const processedUrl = path.replace(/^.*[\/\\]static/, '/static');
+    const link = document.createElement('a');
+    link.href = processedUrl;
+    link.download = `studentface-${Date.now()}.jpg`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast('Download started', 'success');
+  });
+}
+
+function renderResults(result, originalImageUrl) {
+  const resultsSection = document.getElementById('results-section');
+  const processedImage = document.getElementById('processed-image');
+  const grid = document.getElementById('student-results-grid');
+  const downloadBtn = document.getElementById('download-btn');
+  const summaryTitle = document.getElementById('results-summary-title');
+  const summarySub = document.getElementById('results-summary-sub');
+
+  window.currentResults = { result, originalImageUrl };
+
+  if (result.processed_image_path) {
+    processedImage.src = result.processed_image_path.replace(/^.*[\/\\]static/, '/static');
+  } else {
+    processedImage.src = originalImageUrl;
+  }
+
+  const facesCount = result.faces_detected || 0;
+  summaryTitle.textContent = facesCount > 0 ? 'Detection Complete!' : 'No Faces Found';
+  summarySub.textContent = result.error
+    ? result.error
+    : `${facesCount} face${facesCount === 1 ? '' : 's'} analyzed in photo`;
+
+  grid.innerHTML = '';
+
   if (result.recognized_students && result.recognized_students.length > 0) {
-    result.recognized_students.forEach((student, index) => {
-      const isKnown = !!student.student_id;
+    result.recognized_students.forEach((student) => {
       const confidence = student.confidence || 0;
-      
       let confidenceClass = 'low';
       let confidenceLabel = 'Low';
-      if (confidence >= 80) { confidenceClass = 'high'; confidenceLabel = 'High'; }
-      else if (confidence >= 50) { confidenceClass = 'medium'; confidenceLabel = 'Medium'; }
-      
-      const isUnidentified = confidence < 50;
-      const isRecognized = isKnown && !isUnidentified;
-      
-      const displayName = isUnidentified ? 'Unidentified Student' : (student.name || 'Unknown Student');
-      
-      const item = document.createElement('div');
-      item.className = 'student-card-result ' + (isRecognized ? 'known' : 'unknown');
-      item.setAttribute('role', 'listitem');
-      item.style.animationDelay = ((index + 1) * 0.1) + 's';
-      
-      item.innerHTML = `
-        <div class="student-info-content">
-          <div class="student-result-name">${escapeHtml(displayName)}</div>
-          <div class="student-result-meta">
-            <span class="confidence-badge ${confidenceClass}">${confidenceLabel}: ${confidence}% match</span>
-            <span class="status-pill ${isRecognized ? 'recognized' : 'unknown'}">
-              <span class="status-dot"></span>
-              ${isRecognized ? 'RECOGNIZED' : 'UNIDENTIFIED'}
-            </span>
-            ${isRecognized ? '<span class="student-id-badge">ID: ' + escapeHtml(student.student_id) + '</span>' : ''}
-          </div>
+      if (confidence >= 80) {
+        confidenceClass = 'high';
+        confidenceLabel = 'High';
+      } else if (confidence >= 50) {
+        confidenceClass = 'medium';
+        confidenceLabel = 'Medium';
+      }
+
+      const isRecognized = Boolean(student.student_id) && confidence >= 50;
+      const displayName = !isRecognized ? 'Unidentified Student' : (student.name || 'Unknown');
+
+      const card = document.createElement('div');
+      card.className = `student-card-result ${isRecognized ? 'known' : 'unknown'}`;
+      card.setAttribute('role', 'listitem');
+      card.innerHTML = `
+        <div class="student-result-name">${escapeHtml(displayName)}</div>
+        <div class="student-result-meta">
+          <span class="confidence-badge ${confidenceClass}">${confidenceLabel}: ${confidence}%</span>
+          <span class="status-pill ${isRecognized ? 'recognized' : 'unknown'}">
+            ${isRecognized ? 'RECOGNIZED' : 'UNIDENTIFIED'}
+          </span>
+          ${isRecognized ? `<span class="student-id-badge">ID: ${escapeHtml(student.student_id)}</span>` : ''}
         </div>
       `;
-      
-      studentResultsGrid.appendChild(item);
+      grid.appendChild(card);
     });
   } else {
-    studentResultsGrid.innerHTML = `
+    grid.innerHTML = `
       <div class="student-results-empty" role="status">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
           <circle cx="11" cy="11" r="8"/>
           <line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
-        <h3>No Faces Detected</h3>
-        <p>Try a clearer photo with visible faces.</p>
+        <p>No faces detected. Try a clearer, well-lit photo.</p>
       </div>
     `;
   }
-  
-  // Show results section
+
   resultsSection.hidden = false;
-  downloadBtn.hidden = false;
-  
-  // Scroll to results
-  resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  downloadBtn.hidden = !result.processed_image_path;
+
+  const autoScroll = document.getElementById('toggle-autoscroll')?.checked ?? true;
+  if (autoScroll) {
+    resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
-// ========================================
-// Download Result
-// ========================================
+// ============================================================
+// Student Directory (GET / POST / DELETE /api/students)
+// ============================================================
 
-const downloadBtn = document.getElementById('download-btn');
-downloadBtn.addEventListener('click', () => {
-  if (!window.currentResults?.result?.processed_image_path) {
-    showToast('No processed image available.', 'warning');
-    return;
-  }
-  
-  const processedUrl = window.currentResults.result.processed_image_path.replace(/^.*[\/\\]static/, '/static');
-  const link = document.createElement('a');
-  link.href = processedUrl;
-  link.download = 'face-detection-' + Date.now() + '.jpg';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  
-  showToast('Download started', 'success');
-});
+function initStudentDirectory() {
+  const modal = document.getElementById('add-student-modal');
+  const openBtns = [
+    document.getElementById('open-add-student-btn'),
+    document.getElementById('banner-add-student-btn'),
+  ];
+  const closeBtn = document.getElementById('close-modal-btn');
+  const addForm = document.getElementById('add-student-form');
 
-// ========================================
-// New Upload
-// ========================================
-
-const newUploadBtn = document.getElementById('new-upload-btn');
-newUploadBtn.addEventListener('click', () => {
-  document.getElementById('results-section').hidden = true;
-  uploadForm.reset();
-  currentFile = null;
-  currentPreviewUrl = null;
-  if (currentPreviewUrl) URL.revokeObjectURL(currentPreviewUrl);
-  photoInput.value = '';
-  
-  dropZoneContent.hidden = false;
-  previewCard.hidden = true;
-  dropZone.classList.remove('has-file');
-  submitBtn.disabled = true;
-  
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-});
-
-// ========================================
-// Mobile Menu
-// ========================================
-
-const menuBtn = document.querySelector('.mobile-menu-btn');
-const mobileMenu = document.getElementById('mobile-menu');
-
-if (menuBtn && mobileMenu) {
-  menuBtn.addEventListener('click', () => {
-    const isExpanded = menuBtn.getAttribute('aria-expanded') === 'true';
-    menuBtn.setAttribute('aria-expanded', !isExpanded);
-    if (isExpanded) {
-      mobileMenu.hidden = true;
-    } else {
-      mobileMenu.hidden = false;
-    }
-  });
-  
-  mobileMenu.querySelectorAll('a').forEach(link => {
-    link.addEventListener('click', () => {
-      menuBtn.setAttribute('aria-expanded', 'false');
-      mobileMenu.hidden = true;
+  openBtns.forEach((btn) => {
+    btn?.addEventListener('click', () => {
+      modal.hidden = false;
     });
   });
-  
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !mobileMenu.hidden) {
-      menuBtn.setAttribute('aria-expanded', 'false');
-      mobileMenu.hidden = true;
+
+  closeBtn?.addEventListener('click', () => {
+    modal.hidden = true;
+  });
+
+  modal?.addEventListener('click', (e) => {
+    if (e.target === modal) modal.hidden = true;
+  });
+
+  document.querySelectorAll('.filter-pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      document.querySelectorAll('.filter-pill').forEach((p) => p.classList.remove('active'));
+      pill.classList.add('active');
+      activeFilter = pill.dataset.filter;
+      renderStudentsGrid();
+    });
+  });
+
+  addForm?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const saveBtn = document.getElementById('save-student-btn');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+
+    try {
+      const formData = new FormData(addForm);
+      const response = await fetch('/api/students', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || 'Failed to add student');
+      }
+
+      showToast(`Added ${data.student.name}`, 'success');
+      addForm.reset();
+      modal.hidden = true;
+      await refreshStudents();
+      await refreshTrainStatus();
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Save Student';
     }
   });
 }
 
-// ========================================
-// Toast Notifications
-// ========================================
+async function refreshStudents() {
+  try {
+    const response = await fetch('/api/students');
+    const data = await response.json();
+    allStudents = data.students || [];
 
-function showToast(message, type = 'info', duration = 5000) {
-  const container = document.getElementById('toast-container');
-  if (!container) return;
-  
-  const toast = document.createElement('div');
-  toast.className = 'toast ' + type;
-  toast.setAttribute('role', 'alert');
-  
-  const icons = {
-    success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
-    error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
-    warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
-    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
-  };
-  
-  toast.innerHTML = `
-    <span class="toast-icon" aria-hidden="true">${icons[type]}</span>
-    <span class="toast-message">${escapeHtml(message)}</span>
-    <button type="button" class="toast-close" aria-label="Dismiss">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-    </button>
-  `;
-  
-  const closeBtn = toast.querySelector('.toast-close');
-  closeBtn.addEventListener('click', () => {
-    toast.style.animation = 'slideInRight 0.3s ease reverse';
-    setTimeout(() => toast.remove(), 300);
-  });
-  
-  container.appendChild(toast);
-  
-  if (duration > 0) {
-    setTimeout(() => {
-      toast.style.animation = 'slideInRight 0.3s ease reverse';
-      setTimeout(() => toast.remove(), 300);
-    }, duration);
+    const countEl = document.getElementById('hero-student-count');
+    if (countEl) {
+      const n = allStudents.length;
+      countEl.textContent = `${n} Student${n === 1 ? '' : 's'}`;
+    }
+
+    renderStudentsGrid();
+  } catch (err) {
+    console.error('Failed to load students:', err);
   }
 }
 
-// ========================================
-// Escape HTML
-// ========================================
+function renderStudentsGrid() {
+  const grid = document.getElementById('students-grid');
+  if (!grid) return;
+
+  const filtered = allStudents.filter((s) => {
+    if (activeFilter === 'with-photo') return Boolean(s.photo_path);
+    if (activeFilter === 'no-photo') return !s.photo_path;
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `
+      <div class="empty-state-box">
+        No students found in this view. Tap <strong>+ Add</strong> to enroll a student.
+      </div>
+    `;
+    return;
+  }
+
+  grid.innerHTML = '';
+  filtered.forEach((student) => {
+    const card = document.createElement('div');
+    card.className = 'student-grid-card';
+
+    const initials = (student.name || '?')
+      .split(' ')
+      .map((w) => w[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase();
+
+    const photoUrl = student.photo_path
+      ? student.photo_path.replace(/^.*[\/\\]static/, '/static')
+      : null;
+
+    const avatarHtml = photoUrl
+      ? `<img class="student-avatar" src="${escapeHtml(photoUrl)}" alt="${escapeHtml(student.name)}">`
+      : `<div class="student-avatar">${escapeHtml(initials)}</div>`;
+
+    card.innerHTML = `
+      ${avatarHtml}
+      <div class="student-card-name">${escapeHtml(student.name)}</div>
+      <div class="student-card-id">ID: ${escapeHtml(student.id)}</div>
+      <button type="button" class="student-delete-btn" data-delete-id="${escapeHtml(student.id)}">Remove</button>
+    `;
+
+    card.querySelector('[data-delete-id]')?.addEventListener('click', () => {
+      deleteStudent(student.id, student.name);
+    });
+
+    grid.appendChild(card);
+  });
+}
+
+async function deleteStudent(studentId, studentName) {
+  try {
+    const response = await fetch(`/api/students/${encodeURIComponent(studentId)}`, {
+      method: 'DELETE',
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || 'Failed to remove student');
+    }
+    showToast(`Removed ${studentName}`, 'success');
+    await refreshStudents();
+    await refreshTrainStatus();
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+}
+
+// ============================================================
+// Model Tracker & Training (GET /api/train/status, POST /api/train)
+// ============================================================
+
+function initTracker() {
+  const retrainBtn = document.getElementById('retrain-model-btn');
+  const btnText = retrainBtn?.querySelector('.btn-text');
+  const btnLoading = retrainBtn?.querySelector('.btn-loading');
+
+  retrainBtn?.addEventListener('click', async () => {
+    retrainBtn.disabled = true;
+    if (btnText) btnText.hidden = true;
+    if (btnLoading) btnLoading.hidden = false;
+
+    try {
+      const response = await fetch('/api/train', { method: 'POST' });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        throw new Error(data.error || 'Training failed');
+      }
+      showToast(data.message || 'Model trained!', 'success');
+      await refreshTrainStatus();
+    } catch (err) {
+      showToast(err.message, 'error');
+    } finally {
+      retrainBtn.disabled = false;
+      if (btnText) btnText.hidden = false;
+      if (btnLoading) btnLoading.hidden = true;
+    }
+  });
+}
+
+async function refreshTrainStatus() {
+  try {
+    const response = await fetch('/api/train/status');
+    const data = await response.json();
+
+    const trained = data.students_in_model || 0;
+    const total = data.total_students || 0;
+    const isTrained = Boolean(data.model_trained);
+
+    const ringFill = document.getElementById('training-ring-fill');
+    const ratio = total > 0 ? Math.min(trained / total, 1) : (isTrained ? 1 : 0);
+    if (ringFill) {
+      ringFill.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - ratio);
+    }
+
+    const ringCountEl = document.getElementById('ring-count-value');
+    if (ringCountEl) ringCountEl.textContent = `${trained} / ${total}`;
+
+    const statusPill = document.getElementById('tracker-status-pill');
+    if (statusPill) statusPill.textContent = isTrained ? 'Ready' : 'Needs Training';
+
+    const readinessText = document.getElementById('readiness-text');
+    if (readinessText) {
+      readinessText.textContent = isTrained
+        ? `Trained (${trained} face${trained === 1 ? '' : 's'})`
+        : 'Not Trained';
+    }
+
+    const statusDot = document.getElementById('model-status-dot');
+    if (statusDot) statusDot.classList.toggle('ready', isTrained);
+
+    const stepEnrolled = document.getElementById('step-enrolled');
+    const stepEnrolledSub = document.getElementById('step-enrolled-sub');
+    const stepTrained = document.getElementById('step-trained');
+    const stepTrainedSub = document.getElementById('step-trained-sub');
+    const stepReady = document.getElementById('step-ready');
+
+    if (stepEnrolled && stepEnrolledSub) {
+      stepEnrolled.classList.toggle('done', total > 0);
+      stepEnrolledSub.textContent = total > 0
+        ? `${total} student${total === 1 ? '' : 's'} in roster`
+        : 'Add students on Students tab';
+    }
+
+    if (stepTrained && stepTrainedSub) {
+      stepTrained.classList.toggle('done', isTrained);
+      stepTrained.querySelector('.step-marker').textContent = isTrained ? '✓' : '2';
+      stepTrainedSub.textContent = isTrained
+        ? `${trained} student${trained === 1 ? '' : 's'} active in model`
+        : 'Tap Train / Retrain Model above';
+    }
+
+    if (stepReady) {
+      stepReady.classList.toggle('done', isTrained);
+      stepReady.querySelector('.step-marker').textContent = isTrained ? '✓' : '3';
+    }
+  } catch (err) {
+    console.error('Failed to load train status:', err);
+  }
+}
+
+// ============================================================
+// Utilities
+// ============================================================
+
+function showToast(message, type = 'info', duration = 3800) {
+  const container = document.getElementById('toast-container');
+  if (!container) return;
+
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.setAttribute('role', 'alert');
+  toast.textContent = message;
+  container.appendChild(toast);
+
+  setTimeout(() => {
+    toast.remove();
+  }, duration);
+}
 
 function escapeHtml(text) {
   const div = document.createElement('div');
-  div.textContent = text;
+  div.textContent = String(text ?? '');
   return div.innerHTML;
 }
-
-// ========================================
-// Initialize
-// ========================================
-
-document.addEventListener('DOMContentLoaded', () => {
-  // Ensure submit button starts disabled
-  if (submitBtn) submitBtn.disabled = true;
-});

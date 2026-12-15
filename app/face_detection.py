@@ -167,17 +167,11 @@ class FaceDetector:
         Returns:
             DetectionResult with detection and recognition info
         """
-        # Ensure model is trained
+        # Try training if model not loaded yet; still detect faces even if no students are enrolled
         if not self.label_map:
             self.train_from_student_db(student_db)
         
-        if not self.label_map:
-            return DetectionResult(
-                faces_detected=0,
-                recognized_students=[],
-                unknown_faces=0,
-                error="No trained model available. Please add students with reference photos first."
-            )
+        has_trained_model = bool(self.label_map)
         
         # Load image
         img = cv2.imread(image_path)
@@ -192,7 +186,7 @@ class FaceDetector:
         # Convert to grayscale
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         
-        # Detect faces
+        # Detect faces (primary pass, then relaxed equalized fallback)
         faces = self.face_cascade.detectMultiScale(
             gray,
             scaleFactor=1.1,
@@ -200,27 +194,37 @@ class FaceDetector:
             minSize=(50, 50),
             flags=cv2.CASCADE_SCALE_IMAGE
         )
+        if len(faces) == 0:
+            eq_gray = cv2.equalizeHist(gray)
+            faces = self.face_cascade.detectMultiScale(
+                eq_gray,
+                scaleFactor=1.05,
+                minNeighbors=3,
+                minSize=(30, 30),
+                flags=cv2.CASCADE_SCALE_IMAGE
+            )
         
         recognized_students = []
         unknown_count = 0
         
         # Process each detected face
         for (x, y, w, h) in faces:
-            # Extract face ROI
-            face_roi = gray[y:y+h, x:x+w]
-            face_roi = cv2.resize(face_roi, (200, 200))
-            
-            # Apply same preprocessing as training (histogram equalization)
-            face_roi = cv2.equalizeHist(face_roi)
-            
-            # Recognize face
-            label_id, confidence = self.recognizer.predict(face_roi)
+            if has_trained_model:
+                # Extract face ROI
+                face_roi = gray[y:y+h, x:x+w]
+                face_roi = cv2.resize(face_roi, (200, 200))
+                face_roi = cv2.equalizeHist(face_roi)
+                
+                # Recognize face
+                label_id, confidence = self.recognizer.predict(face_roi)
+            else:
+                label_id, confidence = -1, 100.0
             
             # LBPH confidence: lower is better (0 = perfect match)
             # Threshold of 50: confidence < 50 is recognized, >= 50 is unidentified
             confidence_threshold = 50
             
-            if confidence < confidence_threshold and label_id in self.label_map:
+            if has_trained_model and confidence < confidence_threshold and label_id in self.label_map:
                 student_id = self.label_map[label_id]
                 student_info = self.student_info.get(student_id, {})
                 
