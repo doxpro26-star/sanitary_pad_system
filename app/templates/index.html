@@ -1,11 +1,11 @@
 {% extends "base.html" %}
 
-{% block title %}StudentFace — Smart Recognition{% endblock %}
+{% block title %}Sanitary Pad Dispenser System{% endblock %}
 
 {% block content %}
 <div class="app-backdrop">
     <div class="app-shell">
-        <!-- Top Status / Brand Header -->
+        <!-- Top Brand Header -->
         <header class="app-header">
             <div class="header-left">
                 <div class="brand-emblem" aria-hidden="true">
@@ -15,37 +15,29 @@
                     </svg>
                 </div>
                 <div class="brand-text">
-                    <span class="brand-name">StudentFace</span>
-                    <span class="brand-tagline">Smart Attendance &amp; ID</span>
+                    <span class="brand-name">Sanitary Pad Dispenser</span>
+                    <span class="brand-tagline">Smart Hygiene &amp; Access System</span>
                 </div>
             </div>
-            <button type="button" class="icon-circle-btn" id="status-bell-btn" aria-label="Model status" title="Check model status">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
-                    <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
-                </svg>
-                <span class="notif-dot" id="model-status-dot"></span>
-            </button>
         </header>
 
         <!-- Main Scrollable Viewport -->
         <main class="app-main">
-            <!-- ==================== TAB 1: HOME (DETECT) ==================== -->
-            <section class="tab-panel active" id="tab-home" data-tab="home" aria-label="Home and Face Detection">
+            <section class="tab-panel active" id="tab-home" data-tab="home" aria-label="Sanitary Pad Dispenser Face Verification">
                 <!-- Greeting Row -->
                 <div class="greeting-row">
                     <div>
-                        <h1 class="greeting-title">Hello, Educator! <span class="heart-accent">💜</span></h1>
-                        <p class="greeting-subtitle">Identify students in any classroom photo</p>
+                        <h1 class="greeting-title">Sanitary Pad Dispenser <span class="heart-accent">💜</span></h1>
+                        <p class="greeting-subtitle">Verify your face for dispenser access</p>
                     </div>
                 </div>
 
-                <!-- Vibrant Purple Hero Card (Reference: Screen 2) -->
+                <!-- Vibrant Purple Hero Card -->
                 <div class="hero-card">
                     <div class="hero-card-content">
-                        <span class="hero-eyebrow" id="hero-model-badge">Recognition Engine</span>
-                        <div class="hero-metric" id="hero-student-count">{{ students|length }} Student{{ '' if students|length == 1 else 's' }}</div>
-                        <p class="hero-subtext" id="hero-subtext">Upload a photo to detect &amp; match faces</p>
+                        <span class="hero-eyebrow" id="hero-model-badge">Dispenser Access</span>
+                        <div class="hero-metric" id="hero-student-count">{{ students|length }} Registered User{{ '' if students|length == 1 else 's' }}</div>
+                        <p class="hero-subtext" id="hero-subtext">Upload or capture a photo to verify access</p>
                         <button type="button" class="hero-pill-btn" id="hero-scan-btn">
                             Quick Scan
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
@@ -72,10 +64,10 @@
                 <div class="surface-card upload-card" id="upload-card">
                     <div class="card-header-row">
                         <div>
-                            <h2 class="section-title">Upload Photo</h2>
+                            <h2 class="section-title">Verify Face</h2>
                             <p class="section-subtitle">PNG, JPG, GIF, WebP up to 16MB</p>
                         </div>
-                        <span class="pill-tag">AI Detect</span>
+                        <span class="pill-tag">Face Verify</span>
                     </div>
 
                     <form id="upload-form" class="upload-form" enctype="multipart/form-data" novalidate>
@@ -120,7 +112,7 @@
 
                         <button type="submit" class="btn-gradient btn-full" id="submit-btn" disabled>
                             <span class="btn-text">
-                                Detect Students
+                                Verify &amp; Detect
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
                                     <line x1="5" y1="12" x2="19" y2="12"/>
                                     <polyline points="12 5 19 12 12 19"/>
@@ -131,7 +123,7 @@
                                     <circle cx="12" cy="12" r="10" stroke-opacity="0.25"/>
                                     <path d="M12 2a10 10 0 0 1 10 10" stroke-linecap="round"/>
                                 </svg>
-                                Analyzing Faces...
+                                Verifying Face...
                             </span>
                         </button>
                     </form>
@@ -155,48 +147,15 @@
                         <img id="processed-image" src="" alt="Photo with detected faces highlighted">
                     </div>
 
-                    <div class="student-results-list" id="student-results-grid" role="list" aria-label="Detected students"></div>
+                    <div class="student-results-list" id="student-results-grid" role="list" aria-label="Detected users"></div>
 
                     <div class="results-actions">
                         <button type="button" class="btn-outline" id="new-upload-btn">New Scan</button>
                         <button type="button" class="btn-gradient" id="download-btn" hidden>Download</button>
                     </div>
                 </div>
-
-                <!-- Soft Pastel Promo Banner (Reference: Screen 2 bottom) -->
-                <div class="pastel-promo-card">
-                    <div class="promo-text">
-                        <h3>Stay Accurate All Day</h3>
-                        <p>Keep student reference photos updated for instant matching.</p>
-                    </div>
-                </div>
             </section>
         </main>
-    </div>
-</div>
-
-<!-- Add Student Modal -->
-<div class="modal-overlay" id="add-student-modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title">
-    <div class="modal-card">
-        <div class="modal-header">
-            <h2 id="modal-title">Add New Student</h2>
-            <button type="button" class="icon-close-btn" id="close-modal-btn" aria-label="Close modal">✕</button>
-        </div>
-        <form id="add-student-form" class="modal-form" enctype="multipart/form-data">
-            <div class="form-group">
-                <label for="student-name-input">Full Name</label>
-                <input type="text" id="student-name-input" name="name" placeholder="e.g. Priya Sharma" required>
-            </div>
-            <div class="form-group">
-                <label for="student-id-input">Student ID</label>
-                <input type="text" id="student-id-input" name="student_id" placeholder="e.g. STU-101" required>
-            </div>
-            <div class="form-group">
-                <label for="student-photo-input">Reference Face Photo</label>
-                <input type="file" id="student-photo-input" name="reference_photo" accept="image/png,image/jpeg,image/gif,image/webp" required>
-            </div>
-            <button type="submit" class="btn-gradient btn-full" id="save-student-btn">Save Student</button>
-        </form>
     </div>
 </div>
 

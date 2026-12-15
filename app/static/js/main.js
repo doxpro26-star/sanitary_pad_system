@@ -270,7 +270,7 @@ function renderResults(result, originalImageUrl, imageDataUrl) {
       }
 
       const isRecognized = Boolean(student.student_id);
-      const displayName = !isRecognized ? 'Unidentified Student' : (student.name || 'Unknown');
+      const displayName = !isRecognized ? 'Unregistered User' : (student.name || 'Unknown');
 
       const card = document.createElement('div');
       card.className = `student-card-result ${isRecognized ? 'known' : 'unknown'}`;
@@ -280,7 +280,7 @@ function renderResults(result, originalImageUrl, imageDataUrl) {
         <div class="student-result-meta">
           <span class="confidence-badge ${confidenceClass}">${confidenceLabel}: ${confidence}%</span>
           <span class="status-pill ${isRecognized ? 'recognized' : 'unknown'}">
-            ${isRecognized ? 'RECOGNIZED' : 'UNIDENTIFIED'}
+            ${isRecognized ? 'VERIFIED' : 'UNVERIFIED'}
           </span>
           ${isRecognized ? `<span class="student-id-badge">ID: ${escapeHtml(student.student_id)}</span>` : ''}
         </div>
@@ -386,7 +386,7 @@ async function refreshStudents() {
     const countEl = document.getElementById('hero-student-count');
     if (countEl) {
       const n = allStudents.length;
-      countEl.textContent = `${n} Student${n === 1 ? '' : 's'}`;
+      countEl.textContent = `${n} Registered User${n === 1 ? '' : 's'}`;
     }
 
     renderStudentsGrid();
