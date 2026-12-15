@@ -107,25 +107,63 @@ class FaceDetector:
             img = cv2.resize(img, (int(w_orig * scale), int(h_orig * scale)), interpolation=cv2.INTER_AREA)
         return img
 
+    def _deduplicate_faces(self, faces) -> List[Tuple[int, int, int, int]]:
+        """Remove overlapping duplicate boxes and tiny background false positives."""
+        if len(faces) == 0:
+            return []
+
+        boxes = sorted([(int(x), int(y), int(w), int(h)) for (x, y, w, h) in faces],
+                       key=lambda b: b[2] * b[3], reverse=True)
+
+        max_w = boxes[0][2]
+        # Drop tiny outlier detections (< 35% of largest face width)
+        boxes = [b for b in boxes if b[2] >= max_w * 0.35]
+
+        kept = []
+        for x1, y1, w1, h1 in boxes:
+            cx1, cy1 = x1 + w1 / 2.0, y1 + h1 / 2.0
+            overlaps = False
+            for x2, y2, w2, h2 in kept:
+                # Check if center is inside an already-kept larger box
+                if x2 <= cx1 <= x2 + w2 and y2 <= cy1 <= y2 + h2:
+                    overlaps = True
+                    break
+                # Check IoU overlap
+                ix1, iy1 = max(x1, x2), max(y1, y2)
+                ix2, iy2 = min(x1 + w1, x2 + w2), min(y1 + h1, y2 + h2)
+                inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+                union = (w1 * h1) + (w2 * h2) - inter
+                if union > 0 and (inter / union) > 0.3:
+                    overlaps = True
+                    break
+            if not overlaps:
+                kept.append((x1, y1, w1, h1))
+
+        return kept
+
     def _detect_faces_gray(self, gray: np.ndarray):
-        """Detect faces using primary pass and relaxed equalized fallback."""
+        """Detect faces using primary pass and relaxed equalized fallback, then deduplicate."""
+        h, w = gray.shape[:2]
+        min_side = max(55, int(min(h, w) * 0.07))
+
         faces = self.face_cascade.detectMultiScale(
             gray,
             scaleFactor=1.1,
-            minNeighbors=5,
-            minSize=(50, 50),
+            minNeighbors=6,
+            minSize=(min_side, min_side),
             flags=cv2.CASCADE_SCALE_IMAGE
         )
         if len(faces) == 0:
             eq_gray = cv2.equalizeHist(gray)
+            fallback_min = max(40, int(min(h, w) * 0.05))
             faces = self.face_cascade.detectMultiScale(
                 eq_gray,
-                scaleFactor=1.05,
-                minNeighbors=3,
-                minSize=(30, 30),
+                scaleFactor=1.08,
+                minNeighbors=5,
+                minSize=(fallback_min, fallback_min),
                 flags=cv2.CASCADE_SCALE_IMAGE
             )
-        return faces
+        return self._deduplicate_faces(faces)
 
     def train_from_student_db(self, student_db) -> bool:
         """
