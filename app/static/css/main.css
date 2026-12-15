@@ -210,7 +210,7 @@ body {
 
 .app-main {
   flex: 1;
-  padding: 8px 20px 96px;
+  padding: 8px 20px 28px;
   overflow-y: auto;
 }
 
