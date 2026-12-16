@@ -3,6 +3,21 @@
 {% block title %}Sanitary Pad Dispenser System{% endblock %}
 
 {% block content %}
+<!-- Initial Load Splash Overlay -->
+<div class="app-loader" id="app-loader" aria-hidden="true">
+    <div class="loader-card">
+        <div class="loader-emblem">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <path d="M12 12c2.7 0 4.5-2 4.5-4.5S14.7 3 12 3 7.5 5 7.5 7.5 9.3 12 12 12z"/>
+                <path d="M4.5 20.5c0-3.5 3.4-6 7.5-6s7.5 2.5 7.5 6"/>
+            </svg>
+        </div>
+        <div class="loader-title">Sanitary Pad Dispenser</div>
+        <div class="loader-subtitle">Care. Dignity. Always.</div>
+        <div class="loader-bar"><span class="loader-bar-fill"></span></div>
+    </div>
+</div>
+
 <div class="app-backdrop">
     <div class="app-shell">
         <!-- Top Brand Header -->
@@ -152,9 +167,8 @@
 
                     <div class="student-results-list" id="student-results-grid" role="list" aria-label="Detected users"></div>
 
-                    <div class="results-actions">
-                        <button type="button" class="btn-outline" id="new-upload-btn">New Scan</button>
-                        <button type="button" class="btn-gradient" id="download-btn" hidden>Download</button>
+                    <div class="results-actions results-actions-single">
+                        <button type="button" class="btn-gradient btn-full" id="new-upload-btn">New Scan</button>
                     </div>
                 </div>
             </section>

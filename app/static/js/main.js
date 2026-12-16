@@ -12,6 +12,7 @@ const RING_CIRCUMFERENCE = 2 * Math.PI * 64; // 402.12
 // ============================================================
 
 document.addEventListener('DOMContentLoaded', () => {
+  initSplashLoader();
   initNavigation();
   initUpload();
   initStudentDirectory();
@@ -19,6 +20,15 @@ document.addEventListener('DOMContentLoaded', () => {
   refreshStudents();
   refreshTrainStatus();
 });
+
+function initSplashLoader() {
+  const loader = document.getElementById('app-loader');
+  if (!loader) return;
+  setTimeout(() => {
+    loader.classList.add('fade-out');
+    setTimeout(() => loader.remove(), 420);
+  }, 750);
+}
 
 // ============================================================
 // Tab Navigation
@@ -239,7 +249,6 @@ function renderResults(result, originalImageUrl, imageDataUrl) {
   const resultsSection = document.getElementById('results-section');
   const processedImage = document.getElementById('processed-image');
   const grid = document.getElementById('student-results-grid');
-  const downloadBtn = document.getElementById('download-btn');
   const summaryTitle = document.getElementById('results-summary-title');
   const summarySub = document.getElementById('results-summary-sub');
 
@@ -300,7 +309,6 @@ function renderResults(result, originalImageUrl, imageDataUrl) {
   }
 
   resultsSection.hidden = false;
-  downloadBtn.hidden = !displayImageUrl;
 
   const autoScroll = document.getElementById('toggle-autoscroll')?.checked ?? true;
   if (autoScroll) {
