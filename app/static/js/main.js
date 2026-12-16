@@ -383,12 +383,6 @@ async function refreshStudents() {
     const data = await response.json();
     allStudents = data.students || [];
 
-    const countEl = document.getElementById('hero-student-count');
-    if (countEl) {
-      const n = allStudents.length;
-      countEl.textContent = `${n} Registered User${n === 1 ? '' : 's'}`;
-    }
-
     renderStudentsGrid();
   } catch (err) {
     console.error('Failed to load students:', err);
