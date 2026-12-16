@@ -24,11 +24,14 @@
         <!-- Main Scrollable Viewport -->
         <main class="app-main">
             <section class="tab-panel active" id="tab-home" data-tab="home" aria-label="Sanitary Pad Dispenser Face Verification">
-                <!-- Greeting Row -->
-                <div class="greeting-row">
-                    <div>
-                        <h1 class="greeting-title">Sanitary Pad Dispenser <span class="heart-accent">💜</span></h1>
-                        <p class="greeting-subtitle">Verify your face for dispenser access</p>
+                <!-- Greeting + Hero Mascot Row -->
+                <div class="greeting-row greeting-with-hero">
+                    <div class="greeting-copy">
+                        <h1 class="greeting-title">Sanitary Pad Dispenser <span class="heart-accent">💗</span></h1>
+                        <p class="greeting-subtitle">Verify your face for instant dispenser access</p>
+                    </div>
+                    <div class="hero-mascot-wrap">
+                        <img src="{{ url_for('static', filename='hero.png') }}" alt="Health Ambassador" class="hero-mascot-img">
                     </div>
                 </div>
 
