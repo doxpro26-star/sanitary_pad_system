@@ -4,6 +4,8 @@ Main routes for the Student Face Detection application.
 import os
 import uuid
 import base64
+import time
+from threading import Lock
 from datetime import datetime
 from flask import Blueprint, render_template, request, jsonify, flash, redirect, url_for
 from werkzeug.utils import secure_filename
@@ -16,6 +18,17 @@ main_bp = Blueprint('main', __name__)
 # Initialize components
 face_detector = FaceDetector()
 student_db = StudentDatabase()
+
+# Thread-safe ESP32 dispenser trigger state
+_dispenser_lock = Lock()
+_dispenser_state = {
+    'pending_trigger': False,
+    'duration_sec': 10,
+    'user_id': None,
+    'user_name': None,
+    'triggered_at': 0.0,
+    'last_esp32_poll': 0.0,
+}
 
 def allowed_file(filename, allowed_extensions):
     """Check if file extension is allowed."""
@@ -63,10 +76,25 @@ def upload_photo():
             image_data_url = f"data:{mime};base64,{encoded}"
             result.processed_image_path = None
 
+        # Queue 10-second ESP32 relay trigger if any verified user is detected
+        verified_users = [s for s in result.recognized_students if s.get('student_id')]
+        dispenser_triggered = False
+        if verified_users:
+            primary_user = verified_users[0]
+            duration_sec = int(os.environ.get('RELAY_DURATION_SEC', 10))
+            with _dispenser_lock:
+                _dispenser_state['pending_trigger'] = True
+                _dispenser_state['duration_sec'] = duration_sec
+                _dispenser_state['user_id'] = primary_user.get('student_id')
+                _dispenser_state['user_name'] = primary_user.get('name')
+                _dispenser_state['triggered_at'] = time.time()
+            dispenser_triggered = True
+
         return jsonify({
             'success': True,
             'result': result,
-            'image_data_url': image_data_url
+            'image_data_url': image_data_url,
+            'dispenser_triggered': dispenser_triggered
         })
 
     except Exception as e:
@@ -268,6 +296,45 @@ def secret_collect_and_train():
         'students_trained': len(face_detector.label_map),
         'message': f'Collected {len(saved_valid_paths)} face sample(s) for {name} and trained model!'
     })
+
+
+@main_bp.route('/api/dispenser/poll', methods=['GET'])
+def dispenser_poll():
+    """Polled by ESP32 over Wi-Fi; returns and consumes a pending 10s relay trigger."""
+    expected_key = os.environ.get('ESP32_API_KEY', '').strip()
+    provided_key = (request.args.get('key') or request.headers.get('X-API-Key') or '').strip()
+    if expected_key and provided_key != expected_key:
+        return jsonify({'error': 'Unauthorized'}), 401
+
+    now = time.time()
+    with _dispenser_lock:
+        _dispenser_state['last_esp32_poll'] = now
+        is_fresh = (now - _dispenser_state['triggered_at']) <= 30.0
+        if _dispenser_state['pending_trigger'] and is_fresh:
+            payload = {
+                'trigger': True,
+                'duration_sec': _dispenser_state['duration_sec'],
+                'user_id': _dispenser_state['user_id'],
+                'user_name': _dispenser_state['user_name'],
+            }
+            _dispenser_state['pending_trigger'] = False
+            return jsonify(payload)
+
+        _dispenser_state['pending_trigger'] = False
+        return jsonify({'trigger': False, 'duration_sec': 0})
+
+
+@main_bp.route('/api/dispenser/status', methods=['GET'])
+def dispenser_status():
+    """Check whether ESP32 has polled recently and if a trigger is pending."""
+    now = time.time()
+    with _dispenser_lock:
+        last_poll = _dispenser_state['last_esp32_poll']
+        return jsonify({
+            'esp32_online': (now - last_poll) <= 10.0 if last_poll > 0 else False,
+            'seconds_since_last_poll': round(now - last_poll, 1) if last_poll > 0 else None,
+            'pending_trigger': _dispenser_state['pending_trigger'],
+        })
 
 
 # Import current_app for config access
