@@ -12,12 +12,15 @@ from werkzeug.utils import secure_filename
 
 from app.face_detection import FaceDetector
 from app.student_db import StudentDatabase
+from app.dispenser_store import DispenserStore
+from app.mailer import send_pads_empty_alert
 
 main_bp = Blueprint('main', __name__)
 
 # Initialize components
 face_detector = FaceDetector()
 student_db = StudentDatabase()
+dispenser_store = DispenserStore()
 
 # Thread-safe ESP32 dispenser trigger state
 _dispenser_lock = Lock()
@@ -76,12 +79,17 @@ def upload_photo():
             image_data_url = f"data:{mime};base64,{encoded}"
             result.processed_image_path = None
 
-        # Queue 10-second ESP32 relay trigger if any verified user is detected
+        # Queue ESP32 motor dispense & record Pay-Later ledger entry if verified user is detected
         verified_users = [s for s in result.recognized_students if s.get('student_id')]
         dispenser_triggered = False
+        pay_later_txn = None
         if verified_users:
             primary_user = verified_users[0]
             duration_sec = int(os.environ.get('RELAY_DURATION_SEC', 10))
+            pay_later_txn = dispenser_store.record_face_pay_later(
+                primary_user.get('student_id'),
+                primary_user.get('name', 'Registered User')
+            )
             with _dispenser_lock:
                 _dispenser_state['pending_trigger'] = True
                 _dispenser_state['duration_sec'] = duration_sec
@@ -94,7 +102,8 @@ def upload_photo():
             'success': True,
             'result': result,
             'image_data_url': image_data_url,
-            'dispenser_triggered': dispenser_triggered
+            'dispenser_triggered': dispenser_triggered,
+            'pay_later_txn': pay_later_txn
         })
 
     except Exception as e:
@@ -326,15 +335,118 @@ def dispenser_poll():
 
 @main_bp.route('/api/dispenser/status', methods=['GET'])
 def dispenser_status():
-    """Check whether ESP32 has polled recently and if a trigger is pending."""
+    """Check whether ESP32 has polled recently, stock status, and if a trigger is pending."""
     now = time.time()
     with _dispenser_lock:
         last_poll = _dispenser_state['last_esp32_poll']
-        return jsonify({
-            'esp32_online': (now - last_poll) <= 10.0 if last_poll > 0 else False,
-            'seconds_since_last_poll': round(now - last_poll, 1) if last_poll > 0 else None,
-            'pending_trigger': _dispenser_state['pending_trigger'],
-        })
+        pending = _dispenser_state['pending_trigger']
+    return jsonify({
+        'esp32_online': (now - last_poll) <= 10.0 if last_poll > 0 else False,
+        'seconds_since_last_poll': round(now - last_poll, 1) if last_poll > 0 else None,
+        'pending_trigger': pending,
+        'stock': dispenser_store.get_stock_state(),
+    })
+
+
+def _check_esp32_key():
+    expected_key = os.environ.get('ESP32_API_KEY', '').strip()
+    if not expected_key:
+        return True
+    provided = (request.args.get('key') or request.headers.get('X-API-Key') or '').strip()
+    return provided == expected_key
+
+
+@main_bp.route('/api/dispenser/coin-event', methods=['POST'])
+def dispenser_coin_event():
+    """Record a pad dispensed via Rs. 5 or Rs. 10 coin from the ESP32."""
+    if not _check_esp32_key():
+        return jsonify({'error': 'Unauthorized'}), 401
+
+    payload = request.get_json(silent=True) or {}
+    amount = float(payload.get('amount', 5.0))
+    machine_id = str(payload.get('machine_id', 'DISPENSER-01'))
+    txn = dispenser_store.record_coin_dispense(amount=amount, machine_id=machine_id)
+    return jsonify({'success': True, 'transaction': txn})
+
+
+@main_bp.route('/api/dispenser/stock-alert', methods=['POST'])
+def dispenser_stock_alert():
+    """Receive IR sensor stock state from ESP32 and send SMTP mail if empty for 10 min."""
+    if not _check_esp32_key():
+        return jsonify({'error': 'Unauthorized'}), 401
+
+    payload = request.get_json(silent=True) or {}
+    is_empty = bool(payload.get('empty', False))
+    machine_id = str(payload.get('machine_id', 'DISPENSER-01'))
+
+    current_stock = dispenser_store.get_stock_state()
+    if not is_empty:
+        updated = dispenser_store.update_stock_state(pads_available=True, alert_sent=False, machine_id=machine_id)
+        return jsonify({'success': True, 'stock': updated, 'email_sent': False})
+
+    # Pads are empty for >= 10 minutes
+    email_sent = False
+    email_msg = 'Alert already sent'
+    if not current_stock.get('alert_sent'):
+        recipient = dispenser_store.get_alert_email()
+        email_sent, email_msg = send_pads_empty_alert(recipient_email=recipient, machine_id=machine_id)
+
+    updated = dispenser_store.update_stock_state(
+        pads_available=False,
+        alert_sent=bool(email_sent or current_stock.get('alert_sent')),
+        machine_id=machine_id
+    )
+    return jsonify({
+        'success': True,
+        'stock': updated,
+        'email_sent': email_sent,
+        'email_message': email_msg
+    })
+
+
+@main_bp.route('/api/dispenser/dashboard', methods=['GET'])
+def dispenser_dashboard():
+    """Return live dispenser status, stock, pay-later dues, and recent transactions."""
+    now = time.time()
+    with _dispenser_lock:
+        last_poll = _dispenser_state['last_esp32_poll']
+    return jsonify({
+        'esp32_online': (now - last_poll) <= 10.0 if last_poll > 0 else False,
+        'stock': dispenser_store.get_stock_state(),
+        'pay_later_dues': dispenser_store.get_pay_later_summary(),
+        'recent_transactions': dispenser_store.get_recent_transactions(limit=15),
+        'alert_email': dispenser_store.get_alert_email(),
+    })
+
+
+@main_bp.route('/api/dispenser/settle/<user_id>', methods=['POST'])
+def dispenser_settle(user_id):
+    """Mark all pending pay-later dues for a user as paid."""
+    settled = dispenser_store.settle_user_dues(user_id)
+    return jsonify({'success': True, 'settled_count': settled})
+
+
+@main_bp.route('/api/dispenser/alert-email', methods=['POST'])
+def dispenser_alert_email():
+    """Update the assigned alert email and optionally send a test SMTP email."""
+    payload = request.get_json(silent=True) or {}
+    email = (payload.get('email') or '').strip()
+    send_test = bool(payload.get('test', False))
+
+    if email:
+        dispenser_store.set_alert_email(email)
+
+    test_result = None
+    if send_test:
+        target = email or dispenser_store.get_alert_email()
+        ok, msg = send_pads_empty_alert(recipient_email=target)
+        test_result = {'sent': ok, 'message': msg}
+
+    return jsonify({
+        'success': True,
+        'alert_email': dispenser_store.get_alert_email(),
+        'test_result': test_result
+    })
 
 
 # Import current_app for config access

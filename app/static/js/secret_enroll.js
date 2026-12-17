@@ -6,7 +6,9 @@ let cameraStream = null;
 document.addEventListener('DOMContentLoaded', () => {
   initCameraControls();
   initForm();
+  initDispenserAdmin();
   loadStatusAndStudents();
+  loadDispenserDashboard();
 });
 
 function initCameraControls() {
@@ -215,4 +217,74 @@ function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = String(text ?? '');
   return div.innerHTML;
+}
+
+function initDispenserAdmin() {
+  document.getElementById('refresh-ledger-btn')?.addEventListener('click', loadDispenserDashboard);
+
+  const saveEmail = async (sendTest) => {
+    const email = document.getElementById('alert-email-input')?.value.trim() || '';
+    try {
+      const res = await fetch('/api/dispenser/alert-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ email, test: sendTest }),
+      });
+      const data = await res.json();
+      if (sendTest && data.test_result) {
+        showToast(data.test_result.message, data.test_result.sent ? 'success' : 'error');
+      } else {
+        showToast('Alert email saved!', 'success');
+      }
+    } catch (err) {
+      showToast('Failed to update alert email.', 'error');
+    }
+  };
+
+  document.getElementById('save-email-btn')?.addEventListener('click', () => saveEmail(false));
+  document.getElementById('test-email-btn')?.addEventListener('click', () => saveEmail(true));
+}
+
+async function loadDispenserDashboard() {
+  try {
+    const res = await fetch('/api/dispenser/dashboard');
+    const data = await res.json();
+
+    const stockSub = document.getElementById('studio-stock-subtitle');
+    if (stockSub && data.stock) {
+      const avail = data.stock.pads_available !== false;
+      stockSub.textContent = `ESP32: ${data.esp32_online ? 'Online' : 'Offline'} • Stock: ${avail ? 'In Stock' : 'EMPTY (Alert Sent)'}`;
+    }
+
+    const emailInput = document.getElementById('alert-email-input');
+    if (emailInput && data.alert_email && !emailInput.value) {
+      emailInput.value = data.alert_email;
+    }
+
+    const duesList = document.getElementById('pay-later-dues-list');
+    if (!duesList) return;
+    const dues = data.pay_later_dues || [];
+    if (dues.length === 0) {
+      duesList.innerHTML = '<p class="drop-zone-hint">No pending pay-later dues.</p>';
+      return;
+    }
+
+    duesList.innerHTML = '';
+    dues.forEach((d) => {
+      const row = document.createElement('div');
+      row.className = 'student-mini-row';
+      row.innerHTML = `
+        <div><strong>${escapeHtml(d.user_name)}</strong> <span style="color:var(--text-muted)">(${escapeHtml(d.user_id)}) — ₹${d.total_due.toFixed(0)} due (${d.count})</span></div>
+        <button type="button" class="btn-pill-sm">Mark Paid</button>
+      `;
+      row.querySelector('button').addEventListener('click', async () => {
+        await fetch(`/api/dispenser/settle/${encodeURIComponent(d.user_id)}`, { method: 'POST' });
+        showToast(`Settled dues for ${d.user_name}`, 'success');
+        await loadDispenserDashboard();
+      });
+      duesList.appendChild(row);
+    });
+  } catch (err) {
+    console.error('Failed to load dispenser dashboard:', err);
+  }
 }

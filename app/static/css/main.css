@@ -372,6 +372,45 @@ body {
 }
 
 /* ============================================================
+   Live Dispenser Status Strip
+   ============================================================ */
+
+.status-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.status-chip {
+  background: var(--surface);
+  border: 1px solid rgba(255, 20, 147, 0.1);
+  border-radius: var(--radius-md);
+  padding: 10px 10px;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: center;
+}
+
+.chip-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-light);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.chip-value {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--text-main);
+}
+
+.chip-value.online { color: #047857; }
+.chip-value.empty { color: var(--danger); }
+
+/* ============================================================
    2x2 Quick Action Grid (Screen 2)
    ============================================================ */
 

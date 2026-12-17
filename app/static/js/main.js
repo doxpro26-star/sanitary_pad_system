@@ -19,6 +19,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initTracker();
   refreshStudents();
   refreshTrainStatus();
+  refreshDispenserStatus();
+  setInterval(refreshDispenserStatus, 10000);
 });
 
 function initSplashLoader() {
@@ -210,8 +212,12 @@ function initUpload() {
         throw new Error(data.error || 'Detection failed');
       }
 
-      renderResults(data.result, currentPreviewUrl, data.image_data_url);
-      showToast(`Detected ${data.result.faces_detected || 0} face(s)`, 'success');
+      renderResults(data.result, currentPreviewUrl, data.image_data_url, data.pay_later_txn);
+      if (data.dispenser_triggered) {
+        showToast('Verified! Pay-Later recorded — Dispensing pad now.', 'success');
+      } else {
+        showToast(`Detected ${data.result.faces_detected || 0} face(s)`, 'info');
+      }
     } catch (err) {
       formError.hidden = false;
       formError.textContent = err.message;
@@ -245,7 +251,7 @@ function initUpload() {
   });
 }
 
-function renderResults(result, originalImageUrl, imageDataUrl) {
+function renderResults(result, originalImageUrl, imageDataUrl, payLaterTxn) {
   const resultsSection = document.getElementById('results-section');
   const processedImage = document.getElementById('processed-image');
   const grid = document.getElementById('student-results-grid');
@@ -258,10 +264,14 @@ function renderResults(result, originalImageUrl, imageDataUrl) {
   processedImage.src = displayImageUrl;
 
   const facesCount = result.faces_detected || 0;
-  summaryTitle.textContent = facesCount > 0 ? 'Detection Complete!' : 'No Faces Found';
+  summaryTitle.textContent = payLaterTxn
+    ? 'Verified — Dispensing Pad!'
+    : (facesCount > 0 ? 'Verification Complete' : 'No Faces Found');
   summarySub.textContent = result.error
     ? result.error
-    : `${facesCount} face${facesCount === 1 ? '' : 's'} analyzed in photo`;
+    : (payLaterTxn
+        ? `Pay Later recorded (₹${payLaterTxn.amount} due) • Machine triggered`
+        : `${facesCount} face${facesCount === 1 ? '' : 's'} analyzed in photo`);
 
   grid.innerHTML = '';
 
@@ -603,4 +613,26 @@ function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = String(text ?? '');
   return div.innerHTML;
+}
+
+async function refreshDispenserStatus() {
+  try {
+    const res = await fetch('/api/dispenser/status');
+    const data = await res.json();
+    const machineEl = document.getElementById('chip-esp32-status');
+    const stockEl = document.getElementById('chip-stock-status');
+
+    if (machineEl) {
+      machineEl.textContent = data.esp32_online ? 'Online' : 'Standby';
+      machineEl.classList.toggle('online', Boolean(data.esp32_online));
+    }
+    if (stockEl && data.stock) {
+      const available = data.stock.pads_available !== false;
+      stockEl.textContent = available ? 'In Stock' : 'Empty (Alert)';
+      stockEl.classList.toggle('online', available);
+      stockEl.classList.toggle('empty', !available);
+    }
+  } catch (err) {
+    console.error('Failed to fetch dispenser status:', err);
+  }
 }
