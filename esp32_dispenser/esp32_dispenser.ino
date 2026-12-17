@@ -23,22 +23,23 @@ const char* MACHINE_ID    = "DISPENSER-01";
 // Direct SMTP Email Config (Independent on ESP32, no external library needed)
 const char* SMTP_HOST     = "smtp.gmail.com";
 const int   SMTP_PORT     = 465; // SSL/TLS port
-const char* SMTP_USER     = "gaikwadgaurav250@gmail.com";
-const char* SMTP_PASS     = "dcysslvyvpyrxzqb"; // Gmail App Password
-const char* ALERT_EMAIL   = "doxpro26@gmail.com";
+const char* SMTP_USER     = "varmasiddhi92@gmail.com";
+const char* SMTP_PASS     = "qhzmhkzjpdfhpocb"; // Gmail App Password
+const char* ALERT_EMAIL   = "sharyutanpure@gmail.com";
 // =============================
 
 // Hardware Pins (ESP32 DEV KIT V1)
-const int COIN_PIN = 19;  // Coin acceptor pulse input (INPUT_PULLUP)
+const int COIN_PIN = 27;  // Coin acceptor pulse input (INPUT_PULLUP)
 const int IR_PIN   = 23;  // IR obstacle sensor (Active LOW: LOW = pad present, HIGH = empty)
-const int M11      = 26;  // Motor driver IN1 (avoid GPIO 3/RX0 so Serial Monitor works)
-const int M12      = 27;  // Motor driver IN2
+const int RELAY_PIN = 22; // Relay control pin
+const bool RELAY_ACTIVE_LOW = true; // true for active-LOW 5V relay modules, false for active-HIGH
+const unsigned long RELAY_DURATION_MS = 1650UL; // 1650 ms relay ON per pad
 
 // Coin Acceptor Configuration
 const int coinPulses[]  = {1, 2, 5, 10};
 const float coinValues[] = {1.0, 2.0, 5.0, 10.0};
 const int coinTypes     = sizeof(coinPulses) / sizeof(coinPulses[0]);
-const float PAD_PRICE   = 5.0; // Rs. 5 per pad (Rs. 10 dispenses 2 pads or 1 per Rs. 5)
+const float PAD_PRICE   = 10.0; // Rs. 10 per pad (accepts Rs. 10 or 2x Rs. 5 coins)
 
 volatile int impulsCount = 0;
 volatile unsigned long lastPulseTime = 0;
@@ -72,29 +73,21 @@ float lookupCoin(int pulses) {
   return -1.0;
 }
 
-// Motor dispense sequence (exact timing)
+void setRelay(bool on) {
+  if (RELAY_ACTIVE_LOW) {
+    digitalWrite(RELAY_PIN, on ? LOW : HIGH);
+  } else {
+    digitalWrite(RELAY_PIN, on ? HIGH : LOW);
+  }
+}
+
+// Relay dispense sequence (1650 ms ON, then OFF)
 void dispensePadMotor() {
-  Serial.println(">>> MOTOR: Dispensing sanitary pad...");
-  // Forward
-  digitalWrite(M11, LOW);
-  digitalWrite(M12, HIGH);
-  delay(1650);
-
-  // Pause
-  digitalWrite(M11, LOW);
-  digitalWrite(M12, LOW);
-  delay(1000);
-
-  // Reverse
-  digitalWrite(M11, HIGH);
-  digitalWrite(M12, LOW);
-  delay(1750);
-
-  // Stop
-  digitalWrite(M11, LOW);
-  digitalWrite(M12, LOW);
-  delay(1000);
-  Serial.println(">>> MOTOR: Dispense complete.");
+  Serial.println(">>> RELAY ON: Dispensing 1 sanitary pad (1650 ms)...");
+  setRelay(true);
+  delay(RELAY_DURATION_MS);
+  setRelay(false);
+  Serial.println(">>> RELAY OFF: Dispense complete.");
 }
 
 String buildUrl(const char* path) {
@@ -303,10 +296,13 @@ void processCoinAcceptor() {
       totalAmount += coinValue;
       Serial.printf("Total Balance: Rs. %.2f\n", totalAmount);
 
-      // Rs. 5 or Rs. 10 -> dispense pad immediately without face verification
+      // Dispense 1 pad for every Rs. 10 accumulated (e.g. 1x Rs. 10 or 2x Rs. 5)
+      if (totalAmount < PAD_PRICE) {
+        Serial.printf("Need Rs. %.2f more for 1 pad.\n", PAD_PRICE - totalAmount);
+      }
       while (totalAmount >= PAD_PRICE) {
         totalAmount -= PAD_PRICE;
-        Serial.println("Coin payment accepted (no face needed). Dispensing pad...");
+        Serial.println("Rs. 10 coin payment complete (no face needed). Dispensing 1 pad...");
         dispensePadMotor();
         String body = String("{\"amount\":") + String(PAD_PRICE, 0) +
                       ",\"machine_id\":\"" + MACHINE_ID + "\"}";
@@ -322,10 +318,8 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  pinMode(M11, OUTPUT);
-  pinMode(M12, OUTPUT);
-  digitalWrite(M11, LOW);
-  digitalWrite(M12, LOW);
+  pinMode(RELAY_PIN, OUTPUT);
+  setRelay(false);
 
   pinMode(IR_PIN, INPUT_PULLUP);
   pinMode(COIN_PIN, INPUT_PULLUP);

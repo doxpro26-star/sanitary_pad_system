@@ -33,7 +33,7 @@ class DispenserStore:
                 "machine_id": "DISPENSER-01",
             },
             "settings": {
-                "pad_price": float(os.environ.get("PAD_PRICE", "5.0")),
+                "pad_price": float(os.environ.get("PAD_PRICE", "10.0")),
                 "alert_email": os.environ.get("ALERT_EMAIL", ""),
             },
         }
@@ -64,7 +64,7 @@ class DispenserStore:
     def record_face_pay_later(self, user_id: str, user_name: str, amount: Optional[float] = None) -> Dict:
         """Record a pad dispensed on credit (Pay Later) for an identified user."""
         data = self._load()
-        price = float(amount if amount is not None else data["settings"].get("pad_price", 5.0))
+        price = float(amount if amount is not None else os.environ.get("PAD_PRICE", data["settings"].get("pad_price", 10.0)))
         entry = {
             "id": f"TXN-{int(time.time() * 1000)}",
             "user_id": user_id,
