@@ -14,18 +14,18 @@
 // ============================================================
 
 // ====== CONFIGURE THESE ======
-const char* WIFI_SSID     = "YOUR_WIFI_NAME";
-const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
-const char* SERVER_URL    = "https://your-app-name.onrender.com"; // No trailing slash
+const char* WIFI_SSID     = "Airtel_priy_0001";
+const char* WIFI_PASSWORD = "air86654";
+const char* SERVER_URL    = "https://student-face-detection.onrender.com/"; // No trailing slash
 const char* API_KEY       = ""; // Optional: match ESP32_API_KEY env var on Render
 const char* MACHINE_ID    = "DISPENSER-01";
 
 // Direct SMTP Email Config (Independent on ESP32, no external library needed)
 const char* SMTP_HOST     = "smtp.gmail.com";
 const int   SMTP_PORT     = 465; // SSL/TLS port
-const char* SMTP_USER     = "your-sender@gmail.com";
-const char* SMTP_PASS     = "your-16-char-app-password"; // Gmail App Password
-const char* ALERT_EMAIL   = "assigned-person@gmail.com";
+const char* SMTP_USER     = "gaikwadgaurav250@gmail.com";
+const char* SMTP_PASS     = "dcysslvyvpyrxzqb"; // Gmail App Password
+const char* ALERT_EMAIL   = "doxpro26@gmail.com";
 // =============================
 
 // Hardware Pins (ESP32 DEV KIT V1)
@@ -123,7 +123,10 @@ void pollFacePayLater() {
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
-  if (http.begin(client, buildUrl("/api/dispenser/poll"))) {
+  String pollUrl = buildUrl("/api/dispenser/poll");
+  pollUrl += (pollUrl.indexOf('?') >= 0 ? "&ir_empty=" : "?ir_empty=");
+  pollUrl += (digitalRead(IR_PIN) == HIGH ? "1" : "0");
+  if (http.begin(client, pollUrl)) {
     int httpCode = http.GET();
     if (httpCode == HTTP_CODE_OK) {
       String payload = http.getString();

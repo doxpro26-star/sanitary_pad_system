@@ -316,6 +316,10 @@ def dispenser_poll():
         return jsonify({'error': 'Unauthorized'}), 401
 
     now = time.time()
+    ir_empty_param = request.args.get('ir_empty')
+    if ir_empty_param in ('0', '1'):
+        dispenser_store.update_stock_state(pads_available=(ir_empty_param == '0'))
+
     with _dispenser_lock:
         _dispenser_state['last_esp32_poll'] = now
         is_fresh = (now - _dispenser_state['triggered_at']) <= 30.0
@@ -337,6 +341,10 @@ def dispenser_poll():
 def dispenser_status():
     """Check whether ESP32 has polled recently, stock status, and if a trigger is pending."""
     now = time.time()
+    ir_empty_param = request.args.get('ir_empty')
+    if ir_empty_param in ('0', '1'):
+        dispenser_store.update_stock_state(pads_available=(ir_empty_param == '0'))
+
     with _dispenser_lock:
         last_poll = _dispenser_state['last_esp32_poll']
         pending = _dispenser_state['pending_trigger']
@@ -408,6 +416,10 @@ def dispenser_stock_alert():
 def dispenser_dashboard():
     """Return live dispenser status, stock, pay-later dues, and recent transactions."""
     now = time.time()
+    ir_empty_param = request.args.get('ir_empty')
+    if ir_empty_param in ('0', '1'):
+        dispenser_store.update_stock_state(pads_available=(ir_empty_param == '0'))
+
     with _dispenser_lock:
         last_poll = _dispenser_state['last_esp32_poll']
     return jsonify({
