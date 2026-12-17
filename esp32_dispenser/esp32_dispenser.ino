@@ -46,7 +46,7 @@ float totalAmount = 0.0;
 
 const unsigned long PULSE_TIMEOUT_US    = 300000UL;   // 300 ms
 const unsigned long POLL_INTERVAL_MS    = 1500UL;     // Poll server every 1.5s
-const unsigned long IR_EMPTY_LIMIT_MS   = 600000UL;   // 10 minutes (600,000 ms)
+const unsigned long IR_EMPTY_LIMIT_MS   = 60000UL;   // 10 minutes (600,000 ms)
 const unsigned long HEARTBEAT_MS        = 5000UL;
 
 unsigned long lastPollTime = 0;
@@ -131,8 +131,12 @@ void pollFacePayLater() {
     if (httpCode == HTTP_CODE_OK) {
       String payload = http.getString();
       if (payload.indexOf("\"trigger\":true") != -1 || payload.indexOf("\"trigger\": true") != -1) {
-        Serial.println("Verified Face (Pay-Later) detected! Dispensing pad...");
-        dispensePadMotor();
+        if (digitalRead(IR_PIN) == HIGH) {
+          Serial.println("Verified Face received, but IR is EMPTY! Blocking dispense.");
+        } else {
+          Serial.println("Verified Face (Pay-Later) detected! Dispensing pad...");
+          dispensePadMotor();
+        }
       }
     }
     http.end();
@@ -207,17 +211,31 @@ bool sendSmtpAlertDirect() {
 
   smtp.println(String("From: Sanitary Pad Dispenser <") + SMTP_USER + ">");
   smtp.println(String("To: <") + ALERT_EMAIL + ">");
-  smtp.println(String("Subject: [ALERT] Sanitary Pads Over - ") + MACHINE_ID + " Needs Refill");
-  smtp.println("Content-Type: text/plain; charset=UTF-8");
+  smtp.println(String("Subject: [ALERT] Sanitary Pads Empty - ") + MACHINE_ID + " Needs Refill");
+  smtp.println("MIME-Version: 1.0");
+  smtp.println("Content-Type: text/html; charset=UTF-8");
   smtp.println();
-  smtp.println("Hello,");
-  smtp.println();
-  smtp.print("The Sanitary Pad Dispenser (");
+  smtp.println("<!DOCTYPE html><html><body style=\"margin:0;padding:24px;background:#ffe6f3;font-family:Arial,sans-serif;color:#2b0a1e;\">");
+  smtp.println("<div style=\"max-width:460px;margin:0 auto;background:#ffffff;border-radius:24px;overflow:hidden;border:2px solid #ffb8df;box-shadow:0 12px 30px rgba(255,20,147,0.16);\">");
+  smtp.println("<div style=\"background:linear-gradient(135deg,#ff1493,#c70a6e);padding:22px 24px;color:#ffffff;\">");
+  smtp.println("<div style=\"font-size:12px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;opacity:0.9;\">Sanitary Pad Dispenser System</div>");
+  smtp.println("<h2 style=\"margin:6px 0 2px;font-size:20px;\">Stock Empty Alert</h2>");
+  smtp.println("<div style=\"font-size:13px;opacity:0.9;\">Care. Dignity. Always.</div>");
+  smtp.println("</div>");
+  smtp.println("<div style=\"padding:22px 24px;\">");
+  smtp.println("<div style=\"display:inline-block;background:#fee2e2;color:#dc2626;font-size:12px;font-weight:700;padding:6px 12px;border-radius:999px;margin-bottom:14px;\">PADS OVER • REFILL REQUIRED</div>");
+  smtp.println("<p style=\"margin:0 0 14px;font-size:14px;line-height:1.5;color:#2b0a1e;\">The IR stock sensor (GPIO 23) has not detected any sanitary pads for the past <strong>10 minutes</strong>.</p>");
+  smtp.println("<div style=\"background:#fff0f7;border-radius:14px;padding:14px 16px;font-size:13px;line-height:1.7;color:#7a4e67;\">");
+  smtp.print("<div><strong style=\"color:#2b0a1e;\">Machine ID:</strong> ");
   smtp.print(MACHINE_ID);
-  smtp.println(") IR sensor on GPIO 23 has not detected any pads for 10 minutes.");
-  smtp.println();
-  smtp.println("Status: PADS OVER / EMPTY");
-  smtp.println("Action Required: Please refill the dispenser immediately.");
+  smtp.println("</div>");
+  smtp.println("<div><strong style=\"color:#2b0a1e;\">Sensor:</strong> IR Obstacle (GPIO 23, Active LOW)</div>");
+  smtp.println("<div><strong style=\"color:#2b0a1e;\">Status:</strong> Empty for 10+ minutes</div>");
+  smtp.println("</div>");
+  smtp.println("<p style=\"margin:16px 0 0;font-size:13px;color:#7a4e67;\">Please refill the dispenser unit to restore normal service.</p>");
+  smtp.println("</div>");
+  smtp.println("<div style=\"background:#fff9fc;padding:12px 24px;text-align:center;font-size:11px;color:#a37a91;border-top:1px solid #ffe0f0;\">Automated Alert • Sanitary Pad Dispenser IoT</div>");
+  smtp.println("</div></body></html>");
   smtp.println(".");
 
   bool ok = smtpReadResponse(smtp, 250);

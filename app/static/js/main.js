@@ -212,9 +212,11 @@ function initUpload() {
         throw new Error(data.error || 'Detection failed');
       }
 
-      renderResults(data.result, currentPreviewUrl, data.image_data_url, data.pay_later_txn);
+      renderResults(data.result, currentPreviewUrl, data.image_data_url, data.pay_later_txn, data.stock_empty);
       if (data.dispenser_triggered) {
         showToast('Verified! Pay-Later recorded — Dispensing pad now.', 'success');
+      } else if (data.stock_empty && (data.result?.recognized_students || []).some((s) => s.student_id)) {
+        showToast('Dispenser is EMPTY! Cannot dispense right now.', 'warning');
       } else {
         showToast(`Detected ${data.result.faces_detected || 0} face(s)`, 'info');
       }
@@ -251,7 +253,7 @@ function initUpload() {
   });
 }
 
-function renderResults(result, originalImageUrl, imageDataUrl, payLaterTxn) {
+function renderResults(result, originalImageUrl, imageDataUrl, payLaterTxn, stockEmpty) {
   const resultsSection = document.getElementById('results-section');
   const processedImage = document.getElementById('processed-image');
   const grid = document.getElementById('student-results-grid');
@@ -264,14 +266,17 @@ function renderResults(result, originalImageUrl, imageDataUrl, payLaterTxn) {
   processedImage.src = displayImageUrl;
 
   const facesCount = result.faces_detected || 0;
+  const hasVerified = (result.recognized_students || []).some((s) => Boolean(s.student_id));
   summaryTitle.textContent = payLaterTxn
     ? 'Verified — Dispensing Pad!'
-    : (facesCount > 0 ? 'Verification Complete' : 'No Faces Found');
+    : (hasVerified && stockEmpty ? 'Verified — Dispenser Empty' : (facesCount > 0 ? 'Verification Complete' : 'No Faces Found'));
   summarySub.textContent = result.error
     ? result.error
     : (payLaterTxn
         ? `Pay Later recorded (₹${payLaterTxn.amount} due) • Machine triggered`
-        : `${facesCount} face${facesCount === 1 ? '' : 's'} analyzed in photo`);
+        : (hasVerified && stockEmpty
+            ? 'Pads are out of stock — dispense blocked until refilled'
+            : `${facesCount} face${facesCount === 1 ? '' : 's'} analyzed in photo`));
 
   grid.innerHTML = '';
 

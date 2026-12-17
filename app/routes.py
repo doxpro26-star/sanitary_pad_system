@@ -79,11 +79,12 @@ def upload_photo():
             image_data_url = f"data:{mime};base64,{encoded}"
             result.processed_image_path = None
 
-        # Queue ESP32 motor dispense & record Pay-Later ledger entry if verified user is detected
+        # Queue ESP32 motor dispense & record Pay-Later ledger entry if verified user is detected and stock is available
         verified_users = [s for s in result.recognized_students if s.get('student_id')]
         dispenser_triggered = False
         pay_later_txn = None
-        if verified_users:
+        stock_empty = not dispenser_store.get_stock_state().get('pads_available', True)
+        if verified_users and not stock_empty:
             primary_user = verified_users[0]
             duration_sec = int(os.environ.get('RELAY_DURATION_SEC', 10))
             pay_later_txn = dispenser_store.record_face_pay_later(
@@ -103,6 +104,7 @@ def upload_photo():
             'result': result,
             'image_data_url': image_data_url,
             'dispenser_triggered': dispenser_triggered,
+            'stock_empty': stock_empty,
             'pay_later_txn': pay_later_txn
         })
 
